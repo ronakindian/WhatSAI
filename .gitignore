@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+server/node_modules/
+app/node_modules/
+
+# Build & caches
+dist/
+server/dist/
+app/.expo/
+app/dist/
+app/web-build/
+*.tsbuildinfo
+
+# Secrets & local state
+.env
+.env.local
+server/.env
+server/auth_state/
+server/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# OS & editor
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,19 @@
+services:
+  whatsai-server:
+    build: .
+    container_name: whatsai-server
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3001
+      SQLITE_DB_PATH: /app/data/whatsai.db
+      AUTH_STATE_DIR: /app/auth_state
+    ports:
+      # Bound to localhost so Caddy/Nginx/Tailscale handles external access safely.
+      # Remove 127.0.0.1: only if you intentionally expose port 3001 via firewall/Tailscale.
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - ./data:/app/data
+      - ./auth_state:/app/auth_state

@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "WhatSAI",
+    "slug": "whatsai",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "backgroundColor": "#0B141A"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.whatsai.mobile"
+    },
+    "android": {
+      "package": "com.whatsai.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B141A"
+      },
+      "permissions": ["CAMERA", "POST_NOTIFICATIONS"]
+    },
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "color": "#00A884"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow WhatSAI to scan your server pairing QR code."
+        }
+      ]
+    ]
+  }
+}

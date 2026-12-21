@@ -1,0 +1,16 @@
+{
+  "name": "whatsapp-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "WhatSAI — Personal WhatsApp AI Assistant monorepo (/server bridge + /app mobile remote)",
+  "scripts": {
+    "install:server": "npm --prefix server install",
+    "install:app": "npm --prefix app install",
+    "build:server": "npm --prefix server run build",
+    "dev:server": "npm --prefix server run dev",
+    "test:server": "npm --prefix server run test:mock",
+    "typecheck:app": "npm --prefix app run typecheck",
+    "verify:contracts": "node scripts/verify-contracts.mjs",
+    "verify": "npm run build:server && npm run test:server && npm run verify:contracts"
+  }
+}
