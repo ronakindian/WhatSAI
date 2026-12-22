@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import * as Clipboard from 'expo-clipboard';
 import { colors } from '../theme/colors';
 import type { AssistantTurn } from '../types/api';
@@ -17,6 +18,9 @@ export function MessageBubble({ turn }: Props) {
     minute: '2-digit',
   });
 
+  // Keep messages clean & simple: only surface a friendly notice if an action actually failed.
+  const hasFailedAction = turn.toolCalls.some((call) => !call.ok);
+
   const handleCopy = async () => {
     await Clipboard.setStringAsync(turn.content);
     setCopied(true);
@@ -25,36 +29,32 @@ export function MessageBubble({ turn }: Props) {
 
   return (
     <View style={[styles.wrapper, isUser ? styles.alignEnd : styles.alignStart]}>
-      <View style={[styles.bubble, isUser ? styles.userBubble : styles.assistantBubble]}>
-        {turn.toolCalls.length > 0 && (
-          <View style={styles.chipRow}>
-            {turn.toolCalls.map((call, idx) => (
-              <View
-                key={`${call.name}-${idx}`}
-                style={[styles.chip, call.ok ? styles.chipOk : styles.chipErr]}
-              >
-                <Text style={[styles.chipText, call.ok ? styles.chipTextOk : styles.chipTextErr]}>
-                  {call.ok ? '✓' : '✕'} {call.name}
-                </Text>
-              </View>
-            ))}
+      <View style={[styles.bubbleShell, isUser ? styles.userShell : styles.assistantShell]}>
+        <BlurView intensity={isUser ? 22 : 34} tint="dark" style={StyleSheet.absoluteFill} />
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, isUser ? styles.userTint : styles.assistantTint]}
+        />
+        <View style={styles.inner}>
+          {hasFailedAction && (
+            <View style={styles.warnPill}>
+              <Ionicons name="alert-circle-outline" size={12} color={colors.warning} />
+              <Text style={styles.warnText}>Couldn&apos;t complete one action</Text>
+            </View>
+          )}
+          <Text style={styles.body} selectable>
+            {turn.content}
+          </Text>
+          <View style={styles.footer}>
+            <Pressable style={styles.copyBtn} onPress={() => void handleCopy()} hitSlop={8}>
+              <Ionicons
+                name={copied ? 'checkmark' : 'copy-outline'}
+                size={12}
+                color={copied ? colors.primaryBright : colors.textDim}
+              />
+            </Pressable>
+            <Text style={styles.time}>{time}</Text>
           </View>
-        )}
-        <Text style={styles.body} selectable>
-          {turn.content}
-        </Text>
-        <View style={styles.footer}>
-          <Pressable style={styles.copyBtn} onPress={() => void handleCopy()} hitSlop={8}>
-            <Ionicons
-              name={copied ? 'checkmark' : 'copy-outline'}
-              size={13}
-              color={copied ? colors.primary : colors.textMuted}
-            />
-            <Text style={[styles.copyText, copied && styles.copiedText]}>
-              {copied ? 'Copied' : 'Copy'}
-            </Text>
-          </Pressable>
-          <Text style={styles.time}>{time}</Text>
         </View>
       </View>
     </View>
@@ -64,7 +64,7 @@ export function MessageBubble({ turn }: Props) {
 const styles = StyleSheet.create({
   wrapper: {
     marginVertical: 4,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
   },
   alignEnd: {
     alignItems: 'flex-end',
@@ -72,70 +72,61 @@ const styles = StyleSheet.create({
   alignStart: {
     alignItems: 'flex-start',
   },
-  bubble: {
-    maxWidth: '88%',
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+  bubbleShell: {
+    maxWidth: '84%',
+    borderRadius: 20,
+    overflow: 'hidden',
+    borderWidth: 1,
   },
-  userBubble: {
+  userShell: {
+    borderColor: colors.primaryBorder,
+    borderBottomRightRadius: 6,
+  },
+  assistantShell: {
+    borderColor: colors.border,
+    borderBottomLeftRadius: 6,
+  },
+  userTint: {
     backgroundColor: colors.userBubble,
-    borderTopRightRadius: 4,
   },
-  assistantBubble: {
+  assistantTint: {
     backgroundColor: colors.assistantBubble,
-    borderTopLeftRadius: 4,
   },
-  chipRow: {
+  inner: {
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 7,
+  },
+  warnPill: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
+    alignItems: 'center',
+    gap: 5,
+    alignSelf: 'flex-start',
+    backgroundColor: colors.warningSoft,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
     marginBottom: 6,
   },
-  chip: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
-  },
-  chipOk: {
-    backgroundColor: colors.primarySoft,
-  },
-  chipErr: {
-    backgroundColor: colors.dangerSoft,
-  },
-  chipText: {
+  warnText: {
+    color: colors.warning,
     fontSize: 11,
     fontWeight: '600',
-  },
-  chipTextOk: {
-    color: colors.primaryBright,
-  },
-  chipTextErr: {
-    color: colors.danger,
   },
   body: {
     color: colors.text,
     fontSize: 15,
-    lineHeight: 20,
+    lineHeight: 21,
   },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    marginTop: 6,
+    justifyContent: 'flex-end',
+    gap: 8,
+    marginTop: 4,
   },
   copyBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  copyText: {
-    color: colors.textMuted,
-    fontSize: 11,
-  },
-  copiedText: {
-    color: colors.primary,
+    padding: 1,
   },
   time: {
     color: colors.textMuted,

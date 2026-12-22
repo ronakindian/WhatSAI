@@ -10,6 +10,10 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GlassBackdrop } from '../components/GlassBackdrop';
+import { GlassCard } from '../components/GlassCard';
 import { apiClient } from '../services/api';
 import { colors } from '../theme/colors';
 import type {
@@ -36,6 +40,9 @@ export function SettingsScreen({
   rateLimit,
   onRefresh,
 }: Props) {
+  const insets = useSafeAreaInsets();
+  const tabClearance = Math.max(insets.bottom, 10) + 96;
+
   const [reason, setReason] = useState(busyMode.reason);
   const [maxPerMin, setMaxPerMin] = useState(String(guardrails.maxMessagesPerMinute));
   const [minDelay, setMinDelay] = useState(String(guardrails.minDelayMs));
@@ -62,7 +69,7 @@ export function SettingsScreen({
       await apiClient.updateBusyMode(patch);
       await onRefresh();
     } catch (err) {
-      Alert.alert('Update Failed', err instanceof Error ? err.message : 'Could not update busy mode.');
+      Alert.alert('Update failed', err instanceof Error ? err.message : 'Try again.');
     }
   };
 
@@ -71,26 +78,13 @@ export function SettingsScreen({
       await apiClient.updateGuardrails(patch);
       await onRefresh();
     } catch (err) {
-      Alert.alert('Update Failed', err instanceof Error ? err.message : 'Could not update guardrails.');
+      Alert.alert('Update failed', err instanceof Error ? err.message : 'Try again.');
     }
   };
 
-  const saveBusyDetails = () =>
-    void updateBusy({
-      reason: reason.trim(),
-      cooldownMinutes: Math.max(0, Number.parseInt(cooldown, 10) || 0),
-    });
-
-  const saveGuardrailNumbers = () =>
-    void updateGuardrails({
-      maxMessagesPerMinute: Math.max(1, Number.parseInt(maxPerMin, 10) || 10),
-      minDelayMs: Math.max(0, Number.parseInt(minDelay, 10) || 2000),
-      maxDelayMs: Math.max(0, Number.parseInt(maxDelay, 10) || 6000),
-    });
-
   const addRule = async () => {
     if (!newRuleName.trim() || !newRuleJid.trim()) {
-      Alert.alert('Missing details', 'Enter both a display name and phone number or JID.');
+      Alert.alert('Missing details', 'Enter a name and phone number.');
       return;
     }
     try {
@@ -103,7 +97,7 @@ export function SettingsScreen({
       setNewRuleJid('');
       await onRefresh();
     } catch (err) {
-      Alert.alert('Rule Error', err instanceof Error ? err.message : 'Could not add rule.');
+      Alert.alert('Rule error', err instanceof Error ? err.message : 'Could not add rule.');
     }
   };
 
@@ -112,7 +106,7 @@ export function SettingsScreen({
       await apiClient.deleteSafetyRule(id);
       await onRefresh();
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Could not delete rule.');
+      Alert.alert('Error', err instanceof Error ? err.message : 'Could not remove rule.');
     }
   };
 
@@ -122,259 +116,292 @@ export function SettingsScreen({
       : 0;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.headerTitle}>Busy Mode &amp; Safety Rules</Text>
-
-      {/* Busy Mode */}
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Smart Busy Mode</Text>
-
-        <View style={styles.switchRow}>
-          <View style={styles.switchLabelWrap}>
-            <Text style={styles.label}>Enable Auto-Reply</Text>
-            <Text style={styles.hint}>Replies naturally using recent chat context</Text>
-          </View>
-          <Switch
-            value={busyMode.enabled}
-            onValueChange={(v) => void updateBusy({ enabled: v })}
-            trackColor={{ true: colors.primary, false: colors.surfaceInput }}
-          />
-        </View>
-
-        <View style={styles.switchRow}>
-          <View style={styles.switchLabelWrap}>
-            <Text style={styles.label}>Draft &amp; Approve</Text>
-            <Text style={styles.hint}>Hold replies for push review before sending</Text>
-          </View>
-          <Switch
-            value={busyMode.draftAndApprove}
-            onValueChange={(v) => void updateBusy({ draftAndApprove: v })}
-            trackColor={{ true: colors.primary, false: colors.surfaceInput }}
-          />
-        </View>
-
-        <Text style={styles.fieldLabel}>Busy Reason / Context</Text>
-        <TextInput
-          style={styles.input}
-          value={reason}
-          onChangeText={setReason}
-          placeholder="e.g. In a deep focus block until 5pm"
-          placeholderTextColor={colors.textDim}
-        />
-
-        <Text style={styles.fieldLabel}>Per-Contact Cooldown (minutes)</Text>
-        <TextInput
-          style={styles.input}
-          value={cooldown}
-          onChangeText={setCooldown}
-          keyboardType="numeric"
-        />
-
-        <Pressable style={styles.primaryBtn} onPress={saveBusyDetails}>
-          <Text style={styles.primaryBtnText}>Save Busy Context</Text>
-        </Pressable>
+    <GlassBackdrop>
+      <View style={styles.header}>
+        <BlurView intensity={32} tint="dark" style={StyleSheet.absoluteFill} />
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.headerTint]} />
+        <Text style={styles.title}>Safety</Text>
       </View>
 
-      {/* Anti-Ban Guardrails */}
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Anti-Ban Guardrails</Text>
+      <ScrollView contentContainerStyle={{ padding: 14, gap: 14, paddingBottom: tabClearance }}>
+        <GlassCard>
+          <Text style={styles.sectionTitle}>Busy mode</Text>
 
-        <View style={styles.rateBox}>
-          <View style={styles.rateTop}>
-            <Text style={styles.label}>Send Rate (last 60s)</Text>
-            <Text style={styles.rateVal}>
-              {rateLimit.sentLastMinute} / {rateLimit.maxPerMinute}
-            </Text>
-          </View>
-          <View style={styles.barTrack}>
-            <View
-              style={[
-                styles.barFill,
-                {
-                  width: `${usagePct}%`,
-                  backgroundColor: usagePct >= 90 ? colors.danger : colors.primary,
-                },
-              ]}
+          <View style={styles.switchRow}>
+            <View style={styles.switchLabelWrap}>
+              <Text style={styles.label}>Auto-reply</Text>
+              <Text style={styles.hint}>Reply naturally when you’re busy</Text>
+            </View>
+            <Switch
+              value={busyMode.enabled}
+              onValueChange={(v) => void updateBusy({ enabled: v })}
+              trackColor={{ true: colors.primary, false: colors.surfaceInput }}
+              thumbColor={colors.white}
             />
           </View>
-        </View>
 
-        <View style={styles.switchRow}>
-          <View style={styles.switchLabelWrap}>
-            <Text style={styles.label}>Allow Group Auto-Replies</Text>
-            <Text style={styles.hint}>Blocked by default for safety</Text>
+          <View style={styles.switchRow}>
+            <View style={styles.switchLabelWrap}>
+              <Text style={styles.label}>Approve before sending</Text>
+              <Text style={styles.hint}>Review drafts inside Assistant</Text>
+            </View>
+            <Switch
+              value={busyMode.draftAndApprove}
+              onValueChange={(v) => void updateBusy({ draftAndApprove: v })}
+              trackColor={{ true: colors.primary, false: colors.surfaceInput }}
+              thumbColor={colors.white}
+            />
           </View>
-          <Switch
-            value={guardrails.allowGroupAutoReply}
-            onValueChange={(v) => void updateGuardrails({ allowGroupAutoReply: v })}
-            trackColor={{ true: colors.warning, false: colors.surfaceInput }}
+
+          <TextInput
+            style={styles.input}
+            value={reason}
+            onChangeText={setReason}
+            placeholder="Busy reason (e.g. In a meeting until 5pm)"
+            placeholderTextColor={colors.textDim}
           />
-        </View>
 
-        <View style={styles.row3}>
-          <View style={styles.col}>
-            <Text style={styles.fieldLabel}>Max / min</Text>
-            <TextInput
-              style={styles.input}
-              value={maxPerMin}
-              onChangeText={setMaxPerMin}
-              keyboardType="numeric"
-            />
-          </View>
-          <View style={styles.col}>
-            <Text style={styles.fieldLabel}>Min delay ms</Text>
-            <TextInput
-              style={styles.input}
-              value={minDelay}
-              onChangeText={setMinDelay}
-              keyboardType="numeric"
-            />
-          </View>
-          <View style={styles.col}>
-            <Text style={styles.fieldLabel}>Max delay ms</Text>
-            <TextInput
-              style={styles.input}
-              value={maxDelay}
-              onChangeText={setMaxDelay}
-              keyboardType="numeric"
-            />
-          </View>
-        </View>
-
-        <Pressable style={styles.primaryBtn} onPress={saveGuardrailNumbers}>
-          <Text style={styles.primaryBtnText}>Save Guardrails</Text>
-        </Pressable>
-
-        <Text style={[styles.fieldLabel, { marginTop: 8 }]}>Contact Filter Mode</Text>
-        <View style={styles.segmentRow}>
-          {(['off', 'whitelist', 'blacklist'] as ListMode[]).map((mode) => (
+          <View style={styles.inlineRow}>
+            <View style={styles.col}>
+              <Text style={styles.fieldLabel}>Cooldown (min)</Text>
+              <TextInput
+                style={styles.input}
+                value={cooldown}
+                onChangeText={setCooldown}
+                keyboardType="numeric"
+              />
+            </View>
             <Pressable
-              key={mode}
-              style={[
-                styles.segmentBtn,
-                guardrails.listMode === mode && styles.segmentBtnActive,
-              ]}
-              onPress={() => void updateGuardrails({ listMode: mode })}
+              style={styles.inlineSave}
+              onPress={() =>
+                void updateBusy({
+                  reason: reason.trim(),
+                  cooldownMinutes: Math.max(0, Number.parseInt(cooldown, 10) || 0),
+                })
+              }
             >
-              <Text
+              <Text style={styles.primaryBtnText}>Save</Text>
+            </Pressable>
+          </View>
+        </GlassCard>
+
+        <GlassCard>
+          <Text style={styles.sectionTitle}>Limits</Text>
+
+          <View style={styles.rateBox}>
+            <View style={styles.rateTop}>
+              <Text style={styles.hint}>Last 60s</Text>
+              <Text style={styles.rateVal}>
+                {rateLimit.sentLastMinute} / {rateLimit.maxPerMinute}
+              </Text>
+            </View>
+            <View style={styles.barTrack}>
+              <View
                 style={[
-                  styles.segmentText,
-                  guardrails.listMode === mode && styles.segmentTextActive,
+                  styles.barFill,
+                  {
+                    width: `${usagePct}%`,
+                    backgroundColor: usagePct >= 90 ? colors.danger : colors.primaryBright,
+                  },
+                ]}
+              />
+            </View>
+          </View>
+
+          <View style={styles.switchRow}>
+            <View style={styles.switchLabelWrap}>
+              <Text style={styles.label}>Group auto-replies</Text>
+              <Text style={styles.hint}>Off by default</Text>
+            </View>
+            <Switch
+              value={guardrails.allowGroupAutoReply}
+              onValueChange={(v) => void updateGuardrails({ allowGroupAutoReply: v })}
+              trackColor={{ true: colors.warning, false: colors.surfaceInput }}
+              thumbColor={colors.white}
+            />
+          </View>
+
+          <View style={styles.row3}>
+            <View style={styles.col}>
+              <Text style={styles.fieldLabel}>Max/min</Text>
+              <TextInput
+                style={styles.input}
+                value={maxPerMin}
+                onChangeText={setMaxPerMin}
+                keyboardType="numeric"
+              />
+            </View>
+            <View style={styles.col}>
+              <Text style={styles.fieldLabel}>Min ms</Text>
+              <TextInput
+                style={styles.input}
+                value={minDelay}
+                onChangeText={setMinDelay}
+                keyboardType="numeric"
+              />
+            </View>
+            <View style={styles.col}>
+              <Text style={styles.fieldLabel}>Max ms</Text>
+              <TextInput
+                style={styles.input}
+                value={maxDelay}
+                onChangeText={setMaxDelay}
+                keyboardType="numeric"
+              />
+            </View>
+          </View>
+
+          <Pressable
+            style={styles.primaryBtn}
+            onPress={() =>
+              void updateGuardrails({
+                maxMessagesPerMinute: Math.max(1, Number.parseInt(maxPerMin, 10) || 10),
+                minDelayMs: Math.max(0, Number.parseInt(minDelay, 10) || 2000),
+                maxDelayMs: Math.max(0, Number.parseInt(maxDelay, 10) || 6000),
+              })
+            }
+          >
+            <Text style={styles.primaryBtnText}>Save limits</Text>
+          </Pressable>
+
+          <View style={styles.segmentRow}>
+            {(['off', 'whitelist', 'blacklist'] as ListMode[]).map((mode) => (
+              <Pressable
+                key={mode}
+                style={[styles.segmentBtn, guardrails.listMode === mode && styles.segmentBtnActive]}
+                onPress={() => void updateGuardrails({ listMode: mode })}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    guardrails.listMode === mode && styles.segmentTextActive,
+                  ]}
+                >
+                  {mode[0]!.toUpperCase() + mode.slice(1)}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </GlassCard>
+
+        <GlassCard>
+          <Text style={styles.sectionTitle}>Contacts</Text>
+          <TextInput
+            style={styles.input}
+            value={newRuleName}
+            onChangeText={setNewRuleName}
+            placeholder="Name"
+            placeholderTextColor={colors.textDim}
+          />
+          <TextInput
+            style={styles.input}
+            value={newRuleJid}
+            onChangeText={setNewRuleJid}
+            placeholder="Phone or JID"
+            placeholderTextColor={colors.textDim}
+            autoCapitalize="none"
+          />
+          <View style={styles.segmentRow}>
+            {(['whitelist', 'blacklist'] as SafetyRuleType[]).map((t) => (
+              <Pressable
+                key={t}
+                style={[styles.segmentBtn, newRuleType === t && styles.segmentBtnActive]}
+                onPress={() => setNewRuleType(t)}
+              >
+                <Text style={[styles.segmentText, newRuleType === t && styles.segmentTextActive]}>
+                  {t === 'whitelist' ? 'Allow' : 'Block'}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <Pressable style={styles.primaryBtn} onPress={() => void addRule()}>
+            <Text style={styles.primaryBtnText}>Add rule</Text>
+          </Pressable>
+
+          {safetyRules.map((rule) => (
+            <View key={rule.id} style={styles.ruleRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.label}>{rule.displayName}</Text>
+                <Text style={styles.hint} selectable>
+                  {rule.jid}
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.ruleTag,
+                  rule.ruleType === 'whitelist' ? styles.ruleWhite : styles.ruleBlack,
                 ]}
               >
-                {mode.toUpperCase()}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      </View>
-
-      {/* Whitelist / Blacklist */}
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Whitelist &amp; Blacklist Rules</Text>
-        <TextInput
-          style={styles.input}
-          value={newRuleName}
-          onChangeText={setNewRuleName}
-          placeholder="Display name (e.g. Mom)"
-          placeholderTextColor={colors.textDim}
-        />
-        <TextInput
-          style={styles.input}
-          value={newRuleJid}
-          onChangeText={setNewRuleJid}
-          placeholder="Phone or JID (e.g. 919876543210)"
-          placeholderTextColor={colors.textDim}
-          autoCapitalize="none"
-        />
-        <View style={styles.segmentRow}>
-          {(['whitelist', 'blacklist'] as SafetyRuleType[]).map((t) => (
-            <Pressable
-              key={t}
-              style={[styles.segmentBtn, newRuleType === t && styles.segmentBtnActive]}
-              onPress={() => setNewRuleType(t)}
-            >
-              <Text style={[styles.segmentText, newRuleType === t && styles.segmentTextActive]}>
-                {t.toUpperCase()}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-        <Pressable style={styles.primaryBtn} onPress={() => void addRule()}>
-          <Text style={styles.primaryBtnText}>Add Contact Rule</Text>
-        </Pressable>
-
-        {safetyRules.map((rule) => (
-          <View key={rule.id} style={styles.ruleRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>{rule.displayName}</Text>
-              <Text style={styles.hint}>{rule.jid}</Text>
+                <Text
+                  style={{
+                    color: rule.ruleType === 'whitelist' ? colors.primaryBright : colors.danger,
+                    fontSize: 10,
+                    fontWeight: '700',
+                  }}
+                >
+                  {rule.ruleType === 'whitelist' ? 'ALLOW' : 'BLOCK'}
+                </Text>
+              </View>
+              <Pressable onPress={() => void removeRule(rule.id)} hitSlop={8}>
+                <Ionicons name="close-circle-outline" size={20} color={colors.textMuted} />
+              </Pressable>
             </View>
-            <View
-              style={[
-                styles.ruleTag,
-                rule.ruleType === 'whitelist' ? styles.ruleWhite : styles.ruleBlack,
-              ]}
-            >
-              <Text
-                style={{
-                  color: rule.ruleType === 'whitelist' ? colors.primary : colors.danger,
-                  fontSize: 10,
-                  fontWeight: '700',
-                }}
-              >
-                {rule.ruleType.toUpperCase()}
-              </Text>
-            </View>
-            <Pressable onPress={() => void removeRule(rule.id)} hitSlop={8}>
-              <Ionicons name="close-circle-outline" size={22} color={colors.textMuted} />
-            </Pressable>
-          </View>
-        ))}
-      </View>
-    </ScrollView>
+          ))}
+        </GlassCard>
+      </ScrollView>
+    </GlassBackdrop>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 14, gap: 14, paddingBottom: 32 },
-  headerTitle: { color: colors.text, fontSize: 19, fontWeight: '700', marginBottom: 2 },
-  card: {
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: 14,
-    padding: 14,
-    gap: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
+  header: {
+    overflow: 'hidden',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
   },
-  sectionTitle: { color: colors.primary, fontSize: 14, fontWeight: '700' },
+  headerTint: { backgroundColor: 'rgba(14, 26, 38, 0.55)' },
+  title: { color: colors.text, fontSize: 19, fontWeight: '700', letterSpacing: -0.2 },
+  sectionTitle: { color: colors.primaryBright, fontSize: 13, fontWeight: '700', letterSpacing: 0.3 },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   switchLabelWrap: { flex: 1 },
   label: { color: colors.text, fontSize: 14, fontWeight: '600' },
   hint: { color: colors.textMuted, fontSize: 12 },
-  fieldLabel: { color: colors.textMuted, fontSize: 12 },
+  fieldLabel: { color: colors.textMuted, fontSize: 11, marginBottom: 4 },
   input: {
     backgroundColor: colors.surfaceInput,
+    borderWidth: 1,
+    borderColor: colors.border,
     color: colors.text,
-    borderRadius: 10,
-    paddingHorizontal: 12,
+    borderRadius: 14,
+    paddingHorizontal: 13,
     paddingVertical: 9,
     fontSize: 14,
   },
+  inlineRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+  inlineSave: {
+    backgroundColor: colors.primary,
+    borderRadius: 14,
+    paddingHorizontal: 20,
+    paddingVertical: 11,
+    alignItems: 'center',
+  },
   row3: { flexDirection: 'row', gap: 8 },
-  col: { flex: 1, gap: 4 },
+  col: { flex: 1 },
   primaryBtn: {
     backgroundColor: colors.primary,
-    borderRadius: 10,
-    paddingVertical: 10,
+    borderRadius: 999,
+    paddingVertical: 11,
     alignItems: 'center',
   },
   primaryBtnText: { color: colors.white, fontWeight: '700', fontSize: 13 },
   rateBox: {
-    backgroundColor: colors.surface,
-    padding: 10,
-    borderRadius: 10,
+    backgroundColor: colors.glassHighlight,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 11,
+    borderRadius: 14,
     gap: 6,
   },
   rateTop: { flexDirection: 'row', justifyContent: 'space-between' },
@@ -385,18 +412,20 @@ const styles = StyleSheet.create({
   segmentBtn: {
     flex: 1,
     backgroundColor: colors.surfaceInput,
+    borderWidth: 1,
+    borderColor: colors.border,
     paddingVertical: 8,
-    borderRadius: 8,
+    borderRadius: 999,
     alignItems: 'center',
   },
-  segmentBtnActive: { backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primary },
-  segmentText: { color: colors.textMuted, fontSize: 11, fontWeight: '700' },
-  segmentTextActive: { color: colors.primary },
+  segmentBtnActive: { backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder },
+  segmentText: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
+  segmentTextActive: { color: colors.primaryBright },
   ruleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
     paddingTop: 10,
   },

@@ -10,7 +10,11 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import * as Clipboard from 'expo-clipboard';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GlassBackdrop } from '../components/GlassBackdrop';
+import { GlassCard } from '../components/GlassCard';
 import { apiClient } from '../services/api';
 import { colors } from '../theme/colors';
 import type { ScheduledMessage, ScheduledStatus } from '../types/api';
@@ -25,7 +29,7 @@ interface Props {
 const STATUS_COLOR: Record<ScheduledStatus, string> = {
   pending: colors.warning,
   processing: colors.info,
-  sent: colors.primary,
+  sent: colors.primaryBright,
   failed: colors.danger,
   cancelled: colors.textMuted,
 };
@@ -35,6 +39,9 @@ function defaultIsoPlusHour(): string {
 }
 
 export function ScheduledScreen({ jobs, onRefresh }: Props) {
+  const insets = useSafeAreaInsets();
+  const tabClearance = Math.max(insets.bottom, 10) + 92;
+
   const [filter, setFilter] = useState<Filter>('pending');
   const [modalVisible, setModalVisible] = useState(false);
   const [editingJob, setEditingJob] = useState<ScheduledMessage | null>(null);
@@ -43,10 +50,10 @@ export function ScheduledScreen({ jobs, onRefresh }: Props) {
   const [scheduledFor, setScheduledFor] = useState(defaultIsoPlusHour());
   const [saving, setSaving] = useState(false);
 
-  const filteredJobs = useMemo(() => {
-    if (filter === 'all') return jobs;
-    return jobs.filter((j) => j.status === filter);
-  }, [jobs, filter]);
+  const filteredJobs = useMemo(
+    () => (filter === 'all' ? jobs : jobs.filter((j) => j.status === filter)),
+    [jobs, filter],
+  );
 
   const openCreate = () => {
     setEditingJob(null);
@@ -66,50 +73,51 @@ export function ScheduledScreen({ jobs, onRefresh }: Props) {
 
   const handleSave = async () => {
     if (!contact.trim() || !body.trim() || !scheduledFor.trim()) {
-      Alert.alert('Missing fields', 'Please enter a contact, message text, and ISO timestamp.');
+      Alert.alert('Missing fields', 'Enter a contact, message, and ISO timestamp.');
       return;
     }
     if (Number.isNaN(Date.parse(scheduledFor))) {
-      Alert.alert('Invalid date', 'Use a valid ISO-8601 timestamp (e.g. 2026-12-22T09:00:00Z).');
+      Alert.alert('Invalid date', 'Use ISO-8601 format (e.g. 2026-12-22T09:00:00Z).');
       return;
     }
 
     setSaving(true);
     try {
+      const iso = new Date(scheduledFor).toISOString();
       if (editingJob) {
         await apiClient.updateScheduled(editingJob.id, {
           contact: contact.trim(),
           text: body.trim(),
-          scheduledFor: new Date(scheduledFor).toISOString(),
+          scheduledFor: iso,
         });
       } else {
         await apiClient.createScheduled({
           contact: contact.trim(),
           text: body.trim(),
-          scheduledFor: new Date(scheduledFor).toISOString(),
+          scheduledFor: iso,
         });
       }
       setModalVisible(false);
       await onRefresh();
     } catch (err) {
-      Alert.alert('Save Failed', err instanceof Error ? err.message : 'Could not save scheduled message.');
+      Alert.alert('Save failed', err instanceof Error ? err.message : 'Could not save.');
     } finally {
       setSaving(false);
     }
   };
 
   const handleCancel = (job: ScheduledMessage) => {
-    Alert.alert('Cancel scheduled message?', `Message to ${job.contactQuery} will not be sent.`, [
+    Alert.alert('Cancel message?', `To ${job.contactQuery}`, [
       { text: 'Keep', style: 'cancel' },
       {
-        text: 'Cancel Job',
+        text: 'Cancel',
         style: 'destructive',
         onPress: async () => {
           try {
             await apiClient.cancelScheduled(job.id);
             await onRefresh();
           } catch (err) {
-            Alert.alert('Error', err instanceof Error ? err.message : 'Could not cancel job.');
+            Alert.alert('Error', err instanceof Error ? err.message : 'Could not cancel.');
           }
         },
       },
@@ -117,24 +125,28 @@ export function ScheduledScreen({ jobs, onRefresh }: Props) {
   };
 
   return (
-    <View style={styles.container}>
+    <GlassBackdrop>
       <View style={styles.header}>
-        <Text style={styles.title}>Scheduled Queue</Text>
-        <Pressable style={styles.addBtn} onPress={openCreate}>
-          <Ionicons name="add" size={20} color={colors.white} />
-          <Text style={styles.addBtnText}>New</Text>
-        </Pressable>
+        <BlurView intensity={32} tint="dark" style={StyleSheet.absoluteFill} />
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.headerTint]} />
+        <View style={styles.headerRow}>
+          <Text style={styles.title}>Queue</Text>
+          <Pressable style={styles.addBtn} onPress={openCreate}>
+            <Ionicons name="add" size={18} color={colors.white} />
+            <Text style={styles.addBtnText}>New</Text>
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.filterRow}>
-        {(['pending', 'all', 'sent', 'failed', 'cancelled'] as Filter[]).map((f) => (
+        {(['pending', 'sent', 'failed', 'all'] as Filter[]).map((f) => (
           <Pressable
             key={f}
             style={[styles.filterChip, filter === f && styles.filterChipActive]}
             onPress={() => setFilter(f)}
           >
             <Text style={[styles.filterText, filter === f && styles.filterTextActive]}>
-              {f.toUpperCase()}
+              {f[0]!.toUpperCase() + f.slice(1)}
             </Text>
           </Pressable>
         ))}
@@ -143,9 +155,9 @@ export function ScheduledScreen({ jobs, onRefresh }: Props) {
       <FlatList
         data={filteredJobs}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: tabClearance, gap: 10, flexGrow: 1 }}
         renderItem={({ item }) => (
-          <View style={styles.card}>
+          <GlassCard contentStyle={styles.cardContent} intensity={30}>
             <View style={styles.cardTop}>
               <Text style={styles.contact}>{item.contactQuery}</Text>
               <Text style={[styles.status, { color: STATUS_COLOR[item.status] }]}>
@@ -156,19 +168,19 @@ export function ScheduledScreen({ jobs, onRefresh }: Props) {
               {item.body}
             </Text>
             <Text style={styles.meta} selectable>
-              Scheduled: {new Date(item.scheduledFor).toLocaleString()}
+              {new Date(item.scheduledFor).toLocaleString()}
             </Text>
             {item.error ? (
               <Text style={styles.error} selectable>
-                Error: {item.error}
+                {item.error}
               </Text>
             ) : null}
             <View style={styles.cardActions}>
               <Pressable
-                style={styles.copyBtn}
+                style={styles.ghostBtn}
                 onPress={() => void Clipboard.setStringAsync(item.body)}
               >
-                <Text style={styles.copyText}>Copy</Text>
+                <Text style={styles.ghostText}>Copy</Text>
               </Pressable>
               {item.status === 'pending' && (
                 <>
@@ -181,40 +193,38 @@ export function ScheduledScreen({ jobs, onRefresh }: Props) {
                 </>
               )}
             </View>
-          </View>
+          </GlassCard>
         )}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Ionicons name="time-outline" size={38} color={colors.textMuted} />
-            <Text style={styles.emptyText}>No {filter === 'all' ? '' : filter} scheduled messages.</Text>
+            <Ionicons name="time-outline" size={34} color={colors.textDim} />
+            <Text style={styles.emptyText}>Nothing queued.</Text>
           </View>
         }
       />
 
-      <Modal visible={modalVisible} transparent animationType="slide">
+      <Modal visible={modalVisible} transparent animationType="fade">
         <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
+          <BlurView intensity={25} tint="dark" style={StyleSheet.absoluteFill} />
+          <GlassCard style={styles.modalCard} intensity={50}>
             <Text style={styles.modalTitle}>
-              {editingJob ? 'Edit Scheduled Message' : 'Schedule Message'}
+              {editingJob ? 'Edit message' : 'Schedule message'}
             </Text>
-            <Text style={styles.label}>Contact (name, phone, or JID)</Text>
             <TextInput
               style={styles.input}
               value={contact}
               onChangeText={setContact}
-              placeholder="Alice"
+              placeholder="Contact name or phone"
               placeholderTextColor={colors.textDim}
             />
-            <Text style={styles.label}>Message</Text>
             <TextInput
               style={[styles.input, styles.multiline]}
               value={body}
               onChangeText={setBody}
-              placeholder="Write your message…"
+              placeholder="Message text…"
               placeholderTextColor={colors.textDim}
               multiline
             />
-            <Text style={styles.label}>Send At (ISO-8601 UTC)</Text>
             <TextInput
               style={styles.input}
               value={scheduledFor}
@@ -224,130 +234,115 @@ export function ScheduledScreen({ jobs, onRefresh }: Props) {
               placeholderTextColor={colors.textDim}
             />
             <View style={styles.modalActions}>
-              <Pressable style={styles.cancelBtn} onPress={() => setModalVisible(false)}>
-                <Text style={styles.cancelText}>Close</Text>
+              <Pressable style={styles.ghostBtn} onPress={() => setModalVisible(false)}>
+                <Text style={styles.ghostText}>Close</Text>
               </Pressable>
               <Pressable style={styles.saveBtn} onPress={() => void handleSave()} disabled={saving}>
                 <Text style={styles.saveText}>{saving ? 'Saving…' : 'Save'}</Text>
               </Pressable>
             </View>
-          </View>
+          </GlassCard>
         </View>
       </Modal>
-    </View>
+    </GlassBackdrop>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
   header: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
-    backgroundColor: colors.surface,
+    overflow: 'hidden',
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+  },
+  headerTint: { backgroundColor: 'rgba(14, 26, 38, 0.55)' },
+  headerRow: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  title: { color: colors.text, fontSize: 18, fontWeight: '700' },
+  title: { color: colors.text, fontSize: 19, fontWeight: '700', letterSpacing: -0.2 },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     backgroundColor: colors.primary,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingVertical: 7,
-    borderRadius: 10,
+    borderRadius: 999,
   },
   addBtnText: { color: colors.white, fontWeight: '700', fontSize: 13 },
-  filterRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
+  filterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingVertical: 12 },
   filterChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
     borderRadius: 999,
     backgroundColor: colors.surfaceElevated,
-  },
-  filterChipActive: { backgroundColor: colors.primarySoft },
-  filterText: { color: colors.textMuted, fontSize: 11, fontWeight: '700' },
-  filterTextActive: { color: colors.primary },
-  listContent: { padding: 12, gap: 10, flexGrow: 1 },
-  card: {
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: 14,
-    padding: 12,
-    gap: 6,
     borderWidth: 1,
     borderColor: colors.border,
   },
+  filterChipActive: { backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder },
+  filterText: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
+  filterTextActive: { color: colors.primaryBright },
+  cardContent: { padding: 14, gap: 6 },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   contact: { color: colors.text, fontSize: 15, fontWeight: '700' },
-  status: { fontSize: 11, fontWeight: '700' },
-  body: { color: colors.text, fontSize: 14, lineHeight: 19 },
+  status: { fontSize: 10, fontWeight: '700', letterSpacing: 0.4 },
+  body: { color: colors.text, fontSize: 14, lineHeight: 20 },
   meta: { color: colors.textMuted, fontSize: 12 },
   error: { color: colors.danger, fontSize: 12 },
   cardActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 4 },
-  copyBtn: {
-    backgroundColor: colors.surfaceInput,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
+  ghostBtn: {
+    backgroundColor: colors.glassHighlight,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: 999,
   },
-  copyText: { color: colors.textMuted, fontWeight: '600', fontSize: 13 },
+  ghostText: { color: colors.textMuted, fontWeight: '600', fontSize: 12 },
   editBtn: {
     backgroundColor: colors.primarySoft,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 8,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: 999,
   },
-  editText: { color: colors.primary, fontWeight: '600', fontSize: 13 },
+  editText: { color: colors.primaryBright, fontWeight: '600', fontSize: 12 },
   cancelBtn: {
     backgroundColor: colors.dangerSoft,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 8,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: 999,
   },
-  cancelText: { color: colors.danger, fontWeight: '600', fontSize: 13 },
+  cancelText: { color: colors.danger, fontWeight: '600', fontSize: 12 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingTop: 60 },
   emptyText: { color: colors.textMuted, fontSize: 14 },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.65)',
+    backgroundColor: 'rgba(5,10,16,0.58)',
     justifyContent: 'center',
-    padding: 16,
+    padding: 18,
   },
-  modalCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    padding: 16,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  modalTitle: { color: colors.text, fontSize: 17, fontWeight: '700', marginBottom: 4 },
-  label: { color: colors.textMuted, fontSize: 12, marginTop: 4 },
+  modalCard: { borderRadius: 26 },
+  modalTitle: { color: colors.text, fontSize: 18, fontWeight: '700' },
   input: {
     backgroundColor: colors.surfaceInput,
+    borderWidth: 1,
+    borderColor: colors.border,
     color: colors.text,
-    borderRadius: 10,
-    paddingHorizontal: 12,
+    borderRadius: 14,
+    paddingHorizontal: 13,
     paddingVertical: 10,
     fontSize: 14,
   },
   multiline: { minHeight: 74, textAlignVertical: 'top' },
-  modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 10 },
+  modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 4 },
   saveBtn: {
     backgroundColor: colors.primary,
-    paddingHorizontal: 18,
+    paddingHorizontal: 20,
     paddingVertical: 8,
-    borderRadius: 8,
+    borderRadius: 999,
   },
   saveText: { color: colors.white, fontWeight: '700', fontSize: 13 },
 });

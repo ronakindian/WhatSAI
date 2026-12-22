@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { DarkTheme, NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import type { Socket } from 'socket.io-client';
+import { GlassTabBar } from './src/components/GlassTabBar';
 import {
   DEFAULT_SERVER_CONFIG,
   loadServerConfig,
@@ -255,33 +255,15 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }} edges={['top']}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
         <StatusBar style="light" />
         <NavigationContainer ref={navRef} theme={NAV_THEME}>
-        <Tab.Navigator
-          screenOptions={({ route }) => ({
-            headerShown: false,
-            tabBarActiveTintColor: colors.primary,
-            tabBarInactiveTintColor: colors.textMuted,
-            tabBarStyle: {
-              backgroundColor: colors.surface,
-              borderTopColor: colors.border,
-            },
-            tabBarIcon: ({ color, size }) => {
-              const name =
-                route.name === 'Assistant'
-                  ? 'chatbubbles-outline'
-                  : route.name === 'Chats'
-                    ? 'chatbox-ellipses-outline'
-                    : route.name === 'Scheduled'
-                      ? 'time-outline'
-                      : route.name === 'Safety'
-                        ? 'shield-checkmark-outline'
-                        : 'qr-code-outline';
-              return <Ionicons name={name} size={size} color={color} />;
-            },
-          })}
-        >
+          <Tab.Navigator
+            tabBar={(props) => <GlassTabBar {...props} />}
+            screenOptions={{
+              headerShown: false,
+            }}
+          >
           <Tab.Screen
             name="Assistant"
             options={{

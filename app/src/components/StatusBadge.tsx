@@ -10,16 +10,16 @@ interface Props {
 }
 
 const STATUS_META: Record<WhatsAppConnectionState, { label: string; color: string; bg: string }> = {
-  connected: { label: 'WA Connected', color: colors.primaryBright, bg: colors.primarySoft },
+  connected: { label: 'Live', color: colors.primaryBright, bg: colors.primarySoft },
   qr_ready: { label: 'Scan QR', color: colors.warning, bg: colors.warningSoft },
-  connecting: { label: 'Connecting…', color: colors.info, bg: 'rgba(83,189,235,0.16)' },
-  logged_out: { label: 'Logged Out', color: colors.danger, bg: colors.dangerSoft },
-  disconnected: { label: 'Disconnected', color: colors.textMuted, bg: colors.surfaceElevated },
+  connecting: { label: 'Connecting', color: colors.info, bg: 'rgba(107,210,255,0.16)' },
+  logged_out: { label: 'Logged out', color: colors.danger, bg: colors.dangerSoft },
+  disconnected: { label: 'Offline', color: colors.textMuted, bg: colors.surfaceInput },
 };
 
 export function StatusBadge({ state, socketConnected = true, compact = false }: Props) {
   const meta = !socketConnected
-    ? { label: 'Bridge Offline', color: colors.danger, bg: colors.dangerSoft }
+    ? { label: 'Offline', color: colors.danger, bg: colors.dangerSoft }
     : STATUS_META[state];
 
   return (
@@ -37,8 +37,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.border,
     gap: 6,
   },
   compact: {
@@ -46,12 +48,13 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   label: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
+    letterSpacing: 0.2,
   },
 });

@@ -19,10 +19,13 @@ import {
   setAudioModeAsync,
   useAudioRecorder,
 } from 'expo-audio';
+import { BlurView } from 'expo-blur';
 import * as Clipboard from 'expo-clipboard';
 import { File } from 'expo-file-system';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandLogo } from '../components/BrandLogo';
 import { DraftCard } from '../components/DraftCard';
+import { GlassBackdrop } from '../components/GlassBackdrop';
 import { MessageBubble } from '../components/MessageBubble';
 import { StatusBadge } from '../components/StatusBadge';
 import { apiClient } from '../services/api';
@@ -30,9 +33,9 @@ import { colors } from '../theme/colors';
 import type { AssistantTurn, PairingStatus, PendingApproval } from '../types/api';
 
 const QUICK_PROMPTS = [
-  'What are the latest messages today?',
+  'Latest messages today',
   'Search chats',
-  'Turn on busy mode reason In a meeting',
+  'Turn on busy mode',
 ];
 
 function formatDuration(seconds: number): string {
@@ -60,6 +63,9 @@ export function AssistantScreen({
   onRefreshApprovals,
   onRefreshAll,
 }: Props) {
+  const insets = useSafeAreaInsets();
+  const tabClearance = Math.max(insets.bottom, 10) + 74;
+
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -108,13 +114,13 @@ export function AssistantScreen({
       ]);
       await onRefreshAll();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to reach WhatSAI server.';
+      const msg = err instanceof Error ? err.message : 'Unable to reach server.';
       onTurnsChange([
         ...nextTurns,
         {
           id: `err_${Date.now()}`,
           role: 'assistant',
-          content: `Error: ${msg}`,
+          content: `Couldn’t send request: ${msg}`,
           toolCalls: [],
           createdAt: new Date().toISOString(),
         },
@@ -137,10 +143,7 @@ export function AssistantScreen({
     try {
       const permission = await AudioModule.requestRecordingPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert(
-          'Microphone Permission Needed',
-          'Allow microphone access to use voice commands.',
-        );
+        Alert.alert('Microphone needed', 'Allow microphone access to use voice commands.');
         return;
       }
 
@@ -153,8 +156,8 @@ export function AssistantScreen({
       setIsRecording(true);
     } catch (err) {
       Alert.alert(
-        'Recording Error',
-        err instanceof Error ? err.message : 'Could not start voice recording.',
+        'Recording failed',
+        err instanceof Error ? err.message : 'Could not start recording.',
       );
     }
   };
@@ -164,7 +167,7 @@ export function AssistantScreen({
       setIsRecording(false);
       await recorder.stop();
     } catch {
-      // ignore stop errors on cancel
+      // ignore cancel errors
     }
   };
 
@@ -173,28 +176,23 @@ export function AssistantScreen({
     setIsRecording(false);
     setSending(true);
 
-    const placeholderId = `voice_local_${Date.now()}`;
     const placeholderUser: AssistantTurn = {
-      id: placeholderId,
+      id: `voice_local_${Date.now()}`,
       role: 'user',
-      content: '🎤 Transcribing voice command…',
+      content: 'Listening…',
       toolCalls: [],
       createdAt: new Date().toISOString(),
     };
-    const withPlaceholder = [...turns, placeholderUser];
-    onTurnsChange(withPlaceholder);
+    onTurnsChange([...turns, placeholderUser]);
 
     try {
       await recorder.stop();
       const uri = recorder.uri;
-      if (!uri) {
-        throw new Error('No audio recording was saved.');
-      }
+      if (!uri) throw new Error('No audio recorded.');
 
-      const audioFile = new File(uri);
-      const audioBase64 = await audioFile.base64();
+      const audioBase64 = await new File(uri).base64();
       if (!audioBase64 || audioBase64.length < 16) {
-        throw new Error('Recording was too short. Please hold/speak for a moment and try again.');
+        throw new Error('Recording was too short. Try again.');
       }
 
       const response = await apiClient.sendAssistantVoice({
@@ -202,13 +200,9 @@ export function AssistantScreen({
         mimeType: 'audio/m4a',
       });
 
-      const updatedUser: AssistantTurn = {
-        ...placeholderUser,
-        content: `🎤 ${response.transcript}`,
-      };
       onTurnsChange([
         ...turns,
-        updatedUser,
+        { ...placeholderUser, content: response.transcript },
         {
           id: response.turnId,
           role: 'assistant',
@@ -225,7 +219,7 @@ export function AssistantScreen({
         {
           id: `err_${Date.now()}`,
           role: 'assistant',
-          content: `Voice Error: ${msg}`,
+          content: `Voice error: ${msg}`,
           toolCalls: [],
           createdAt: new Date().toISOString(),
         },
@@ -237,7 +231,7 @@ export function AssistantScreen({
   };
 
   const handleClear = () => {
-    Alert.alert('Clear chat history?', 'This clears your WhatSAI command history on the server.', [
+    Alert.alert('Clear chat?', 'Removes assistant history from the server.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Clear',
@@ -259,7 +253,7 @@ export function AssistantScreen({
       await apiClient.approveDraft(id, { text: editedText });
       await onRefreshApprovals();
     } catch (err) {
-      Alert.alert('Send Blocked', err instanceof Error ? err.message : 'Could not send draft.');
+      Alert.alert('Send blocked', err instanceof Error ? err.message : 'Could not send draft.');
     }
   };
 
@@ -268,145 +262,160 @@ export function AssistantScreen({
       await apiClient.rejectDraft(id);
       await onRefreshApprovals();
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Could not reject draft.');
+      Alert.alert('Error', err instanceof Error ? err.message : 'Could not skip draft.');
     }
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={90}
-    >
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <BrandLogo size={28} />
-          <Text style={styles.title}>WhatSAI</Text>
-          <StatusBadge state={pairingStatus.state} socketConnected={socketConnected} compact />
-        </View>
-        <Pressable onPress={handleClear} hitSlop={10}>
-          <Ionicons name="trash-outline" size={20} color={colors.textMuted} />
-        </Pressable>
-      </View>
-
-      {pendingApprovals.length > 0 && (
-        <View style={styles.approvalsWrap}>
-          <ScrollView style={styles.approvalsScroll} contentContainerStyle={styles.approvalsContent}>
-            {pendingApprovals.map((approval) => (
-              <DraftCard
-                key={approval.id}
-                approval={approval}
-                onApprove={handleApprove}
-                onReject={handleReject}
-              />
-            ))}
-          </ScrollView>
-        </View>
-      )}
-
-      <FlatList
-        ref={listRef}
-        data={turns}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => <MessageBubble turn={item} />}
-        contentContainerStyle={styles.listContent}
-        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <BrandLogo size={96} withTile />
-            <Text style={styles.emptyTitle}>WhatSAI Command Center</Text>
-            <Text style={styles.emptySubtitle}>
-              Type, paste, or tap the mic to search chats, read messages, send with human typing delays, schedule texts, or toggle busy mode.
-            </Text>
-            <View style={styles.promptRow}>
-              {QUICK_PROMPTS.map((prompt) => (
-                <Pressable
-                  key={prompt}
-                  style={styles.promptChip}
-                  onPress={() => void sendMessage(prompt)}
-                >
-                  <Text style={styles.promptText}>{prompt}</Text>
-                </Pressable>
-              ))}
+    <GlassBackdrop>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={10}
+      >
+        <View style={styles.header}>
+          <BlurView intensity={32} tint="dark" style={StyleSheet.absoluteFill} />
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.headerTint]} />
+          <View style={styles.headerRow}>
+            <View style={styles.headerLeft}>
+              <BrandLogo size={28} />
+              <Text style={styles.title}>WhatSAI</Text>
+              <StatusBadge state={pairingStatus.state} socketConnected={socketConnected} compact />
             </View>
+            {turns.length > 0 ? (
+              <Pressable style={styles.iconPill} onPress={handleClear} hitSlop={8}>
+                <Ionicons name="trash-outline" size={17} color={colors.textMuted} />
+              </Pressable>
+            ) : null}
           </View>
-        }
-      />
+        </View>
 
-      {isRecording ? (
-        <View style={styles.recordingBar}>
-          <Pressable
-            style={styles.cancelVoiceBtn}
-            onPress={() => void cancelVoiceRecording()}
-          >
-            <Ionicons name="close" size={20} color={colors.danger} />
-          </Pressable>
-          <View style={styles.recordingStatus}>
-            <View style={styles.recDot} />
-            <Text style={styles.recordingText}>
-              Listening… {formatDuration(recordingSeconds)}
-            </Text>
+        {pendingApprovals.length > 0 && (
+          <View style={styles.approvalsWrap}>
+            <ScrollView contentContainerStyle={styles.approvalsContent}>
+              {pendingApprovals.map((approval) => (
+                <DraftCard
+                  key={approval.id}
+                  approval={approval}
+                  onApprove={handleApprove}
+                  onReject={handleReject}
+                />
+              ))}
+            </ScrollView>
           </View>
-          <Pressable
-            style={styles.stopSendBtn}
-            onPress={() => void stopAndSendVoice()}
-          >
-            <Ionicons name="arrow-up" size={20} color={colors.white} />
-            <Text style={styles.stopSendLabel}>Send</Text>
-          </Pressable>
+        )}
+
+        <FlatList
+          ref={listRef}
+          data={turns}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => <MessageBubble turn={item} />}
+          contentContainerStyle={styles.listContent}
+          onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <BrandLogo size={92} withTile />
+              <Text style={styles.emptyTitle}>Ask WhatSAI anything</Text>
+              <Text style={styles.emptySubtitle}>
+                Read chats, send or schedule messages, or tap the mic to speak.
+              </Text>
+              <View style={styles.promptRow}>
+                {QUICK_PROMPTS.map((prompt) => (
+                  <Pressable
+                    key={prompt}
+                    style={styles.promptChip}
+                    onPress={() => void sendMessage(prompt)}
+                  >
+                    <Text style={styles.promptText}>{prompt}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          }
+        />
+
+        <View style={[styles.composerWrap, { marginBottom: tabClearance }]}>
+          <View style={styles.composerShell}>
+            <BlurView intensity={42} tint="dark" style={StyleSheet.absoluteFill} />
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.composerTint]} />
+
+            {isRecording ? (
+              <View style={styles.recordingRow}>
+                <Pressable
+                  style={styles.cancelVoiceBtn}
+                  onPress={() => void cancelVoiceRecording()}
+                >
+                  <Ionicons name="close" size={18} color={colors.danger} />
+                </Pressable>
+                <View style={styles.recordingStatus}>
+                  <View style={styles.recDot} />
+                  <Text style={styles.recordingText}>
+                    Recording {formatDuration(recordingSeconds)}
+                  </Text>
+                </View>
+                <Pressable
+                  style={styles.stopSendBtn}
+                  onPress={() => void stopAndSendVoice()}
+                >
+                  <Ionicons name="arrow-up" size={18} color={colors.white} />
+                </Pressable>
+              </View>
+            ) : (
+              <View style={styles.inputRow}>
+                <Pressable style={styles.pasteBtn} onPress={() => void handlePaste()} hitSlop={6}>
+                  <Ionicons name="clipboard-outline" size={18} color={colors.textMuted} />
+                </Pressable>
+                <TextInput
+                  style={styles.textInput}
+                  value={input}
+                  onChangeText={setInput}
+                  placeholder="Message WhatSAI…"
+                  placeholderTextColor={colors.textDim}
+                  multiline
+                  maxLength={2000}
+                />
+                {input.trim().length > 0 || sending ? (
+                  <Pressable
+                    style={[styles.actionBtn, (!input.trim() || sending) && styles.actionDisabled]}
+                    onPress={() => void sendMessage()}
+                    disabled={!input.trim() || sending}
+                  >
+                    {sending ? (
+                      <ActivityIndicator size="small" color={colors.white} />
+                    ) : (
+                      <Ionicons name="arrow-up" size={19} color={colors.white} />
+                    )}
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    style={[styles.actionBtn, styles.micBtn]}
+                    onPress={() => void startVoiceRecording()}
+                  >
+                    <Ionicons name="mic" size={19} color={colors.white} />
+                  </Pressable>
+                )}
+              </View>
+            )}
+          </View>
         </View>
-      ) : (
-        <View style={styles.inputBar}>
-          <Pressable style={styles.iconBtn} onPress={() => void handlePaste()} hitSlop={6}>
-            <Ionicons name="clipboard-outline" size={20} color={colors.textMuted} />
-          </Pressable>
-          <TextInput
-            style={styles.textInput}
-            value={input}
-            onChangeText={setInput}
-            placeholder="Type or tap mic to speak…"
-            placeholderTextColor={colors.textDim}
-            multiline
-            maxLength={2000}
-          />
-          {input.trim().length > 0 || sending ? (
-            <Pressable
-              style={[styles.sendBtn, (!input.trim() || sending) && styles.sendBtnDisabled]}
-              onPress={() => void sendMessage()}
-              disabled={!input.trim() || sending}
-            >
-              {sending ? (
-                <ActivityIndicator size="small" color={colors.white} />
-              ) : (
-                <Ionicons name="send" size={18} color={colors.white} />
-              )}
-            </Pressable>
-          ) : (
-            <Pressable
-              style={[styles.sendBtn, styles.micBtn]}
-              onPress={() => void startVoiceRecording()}
-            >
-              <Ionicons name="mic" size={20} color={colors.white} />
-            </Pressable>
-          )}
-        </View>
-      )}
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </GlassBackdrop>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
+  flex: { flex: 1 },
   header: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
-    backgroundColor: colors.surface,
+    overflow: 'hidden',
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+  },
+  headerTint: {
+    backgroundColor: 'rgba(14, 26, 38, 0.55)',
+  },
+  headerRow: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -414,49 +423,57 @@ const styles = StyleSheet.create({
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 9,
     flex: 1,
   },
   title: {
     color: colors.text,
-    fontSize: 18,
+    fontSize: 19,
     fontWeight: '700',
+    letterSpacing: -0.2,
+  },
+  iconPill: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.glassHighlight,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   approvalsWrap: {
-    maxHeight: 240,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  approvalsScroll: {
-    paddingHorizontal: 12,
+    maxHeight: 220,
+    paddingHorizontal: 14,
   },
   approvalsContent: {
-    paddingVertical: 10,
+    paddingTop: 10,
     gap: 10,
   },
   listContent: {
-    paddingVertical: 10,
+    paddingVertical: 12,
     flexGrow: 1,
   },
   empty: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 28,
-    gap: 10,
+    paddingHorizontal: 32,
+    gap: 12,
   },
   emptyTitle: {
     color: colors.text,
-    fontSize: 17,
+    fontSize: 20,
     fontWeight: '700',
+    letterSpacing: -0.3,
     textAlign: 'center',
+    marginTop: 4,
   },
   emptySubtitle: {
     color: colors.textMuted,
-    fontSize: 13,
+    fontSize: 14,
     textAlign: 'center',
-    lineHeight: 19,
+    lineHeight: 20,
   },
   promptRow: {
     flexDirection: 'row',
@@ -468,8 +485,8 @@ const styles = StyleSheet.create({
   promptChip: {
     backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 13,
+    borderColor: colors.borderStrong,
+    paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 999,
   },
@@ -478,61 +495,65 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
-  inputBar: {
+  composerWrap: {
+    paddingHorizontal: 14,
+    paddingTop: 6,
+  },
+  composerShell: {
+    borderRadius: 28,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  composerTint: {
+    backgroundColor: 'rgba(20, 35, 50, 0.72)',
+  },
+  inputRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    gap: 8,
+    paddingLeft: 8,
+    paddingRight: 6,
+    paddingVertical: 6,
+    gap: 6,
   },
-  iconBtn: {
-    width: 36,
-    height: 40,
+  pasteBtn: {
+    width: 34,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
   },
   textInput: {
     flex: 1,
-    backgroundColor: colors.surfaceInput,
     color: colors.text,
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
     fontSize: 15,
+    paddingHorizontal: 4,
+    paddingVertical: 8,
     maxHeight: 110,
   },
-  sendBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: colors.primary,
+  actionBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.primaryBright,
     alignItems: 'center',
     justifyContent: 'center',
   },
   micBtn: {
-    backgroundColor: colors.primaryDark,
+    backgroundColor: colors.primary,
   },
-  sendBtnDisabled: {
-    backgroundColor: colors.surfaceElevated,
+  actionDisabled: {
+    backgroundColor: colors.surfaceInput,
   },
-  recordingBar: {
+  recordingRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: colors.danger,
+    padding: 6,
     gap: 10,
   },
   cancelVoiceBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: colors.dangerSoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -544,28 +565,22 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   recDot: {
-    width: 10,
-    height: 10,
+    width: 9,
+    height: 9,
     borderRadius: 5,
     backgroundColor: colors.danger,
   },
   recordingText: {
     color: colors.text,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '600',
   },
   stopSendBtn: {
-    flexDirection: 'row',
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.primaryBright,
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: colors.primary,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 999,
-  },
-  stopSendLabel: {
-    color: colors.white,
-    fontWeight: '700',
-    fontSize: 13,
+    justifyContent: 'center',
   },
 });
