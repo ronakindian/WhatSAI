@@ -386,7 +386,52 @@ async function run(): Promise<void> {
     assert.equal(pushRes.status, 200);
     console.log('PASS 9: QR pairing lifecycle & push token registration');
 
-    console.log('\nAll 9 WhatSAI mock integration tests PASSED.');
+    // 10. Gemini 3.x thoughtSignature preservation across tool-call rounds
+    let round = 0;
+    const origAi = (server.agent as unknown as { ai: unknown }).ai;
+    (server.agent as unknown as { ai: unknown }).ai = {
+      models: {
+        generateContent: async (req: {
+          contents: Array<{ role: string; parts: Array<Record<string, unknown>> }>;
+        }) => {
+          round += 1;
+          if (round === 1) {
+            return {
+              functionCalls: [{ id: 'call_1', name: 'search_chats', args: { query: 'Alice' } }],
+              candidates: [
+                {
+                  content: {
+                    role: 'model',
+                    parts: [
+                      {
+                        functionCall: { id: 'call_1', name: 'search_chats', args: { query: 'Alice' } },
+                        thoughtSignature: 'sig_test_xyz',
+                      },
+                    ],
+                  },
+                },
+              ],
+            };
+          }
+          const modelTurn = req.contents.find((c) => c.role === 'model' && c.parts.some((p) => 'functionCall' in p));
+          assert.equal(modelTurn?.parts[0]?.thoughtSignature, 'sig_test_xyz');
+          const fnRespTurn = req.contents.find((c) => c.role === 'user' && c.parts.some((p) => 'functionResponse' in p));
+          assert.equal((fnRespTurn?.parts[0]?.functionResponse as { id?: string } | undefined)?.id, 'call_1');
+          return { functionCalls: [], text: 'Found Alice chat.' };
+        },
+      },
+    };
+    try {
+      const sigReply = await server.agent.chat('find Alice');
+      assert.equal(sigReply.reply, 'Found Alice chat.');
+      assert.equal(sigReply.toolCalls[0]?.name, 'search_chats');
+      assert.equal(round, 2);
+      console.log('PASS 10: Gemini thoughtSignature & call.id preserved on tool rounds');
+    } finally {
+      (server.agent as unknown as { ai: unknown }).ai = origAi;
+    }
+
+    console.log('\nAll 10 WhatSAI mock integration tests PASSED.');
   } finally {
     if (badSocket) badSocket.close();
     if (socket) socket.close();

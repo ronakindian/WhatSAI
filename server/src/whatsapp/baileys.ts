@@ -37,6 +37,20 @@ function extractMessageBody(msg: WAMessage): { body: string; messageType: string
   return { body: '', messageType: 'unsupported' };
 }
 
+function toUnixSeconds(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'bigint') return Number(value);
+  if (typeof value === 'string') {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  if (value && typeof value === 'object' && 'toNumber' in value) {
+    const num = (value as { toNumber: () => number }).toNumber();
+    if (Number.isFinite(num)) return num;
+  }
+  return Math.floor(Date.now() / 1000);
+}
+
 export class BaileysWhatsAppClient implements IWhatsAppClient {
   private sock: WASocket | null = null;
   private reconnectTimer: NodeJS.Timeout | null = null;
@@ -182,6 +196,77 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
       }
     });
 
+    const indexMessage = (msg: WAMessage, notifyIncoming: boolean): void => {
+      const remoteJid = msg.key.remoteJid;
+      if (!remoteJid) return;
+      if (remoteJid === 'status@broadcast' || remoteJid.endsWith('@newsletter')) return;
+
+      const { body, messageType } = extractMessageBody(msg);
+      if (!body) return;
+
+      const fromMe = Boolean(msg.key.fromMe);
+      const isGroup = remoteJid.endsWith('@g.us');
+      const senderJid = fromMe
+        ? this.status.jid ?? 'me@s.whatsapp.net'
+        : msg.key.participant ?? remoteJid;
+      const existingName = this.repo.getChat(remoteJid)?.name;
+      const contactName = fromMe
+        ? existingName ?? remoteJid
+        : msg.pushName ?? existingName ?? remoteJid;
+      const timestamp = new Date(toUnixSeconds(msg.messageTimestamp) * 1000).toISOString();
+
+      const record = this.repo.insertMessage({
+        id: msg.key.id ?? undefined,
+        chatJid: remoteJid,
+        chatName: isGroup
+          ? existingName ?? remoteJid
+          : fromMe
+            ? existingName ?? ''
+            : contactName,
+        senderJid,
+        senderName: fromMe ? 'Me' : msg.pushName ?? null,
+        fromMe,
+        body,
+        messageType,
+        timestamp,
+      });
+
+      if (notifyIncoming) {
+        this.events.onMessageIndexed(record);
+        if (!fromMe) {
+          this.events.onIncomingMessage({
+            message: record,
+            isGroup,
+            contactName,
+          });
+        }
+      }
+    };
+
+    sock.ev.on('messaging-history.set', ({ chats, contacts, messages }) => {
+      for (const chat of chats) {
+        if (!chat.id) continue;
+        this.repo.upsertChat({
+          jid: chat.id,
+          name: chat.name ?? chat.id,
+          isGroup: chat.id.endsWith('@g.us'),
+          unreadCount: chat.unreadCount ?? 0,
+        });
+      }
+      for (const contact of contacts) {
+        if (!contact.id) continue;
+        const name = contact.name ?? contact.notify ?? contact.verifiedName ?? contact.id;
+        this.repo.upsertChat({
+          jid: contact.id,
+          name,
+          isGroup: contact.id.endsWith('@g.us'),
+        });
+      }
+      for (const msg of messages) {
+        indexMessage(msg, false);
+      }
+    });
+
     sock.ev.on('chats.upsert', (chats) => {
       for (const chat of chats) {
         if (!chat.id) continue;
@@ -208,43 +293,7 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
 
     sock.ev.on('messages.upsert', ({ messages, type }) => {
       for (const msg of messages) {
-        const remoteJid = msg.key.remoteJid;
-        if (!remoteJid) continue;
-        if (remoteJid === 'status@broadcast' || remoteJid.endsWith('@newsletter')) continue;
-
-        const { body, messageType } = extractMessageBody(msg);
-        if (!body) continue;
-
-        const fromMe = Boolean(msg.key.fromMe);
-        const isGroup = remoteJid.endsWith('@g.us');
-        const senderJid = fromMe
-          ? this.status.jid ?? 'me@s.whatsapp.net'
-          : msg.key.participant ?? remoteJid;
-        const contactName = msg.pushName ?? this.repo.getChat(remoteJid)?.name ?? remoteJid;
-        const tsSeconds = Number(msg.messageTimestamp ?? Date.now() / 1000);
-        const timestamp = new Date(tsSeconds * 1000).toISOString();
-
-        const record = this.repo.insertMessage({
-          id: msg.key.id ?? undefined,
-          chatJid: remoteJid,
-          chatName: isGroup ? this.repo.getChat(remoteJid)?.name ?? remoteJid : contactName,
-          senderJid,
-          senderName: msg.pushName ?? null,
-          fromMe,
-          body,
-          messageType,
-          timestamp,
-        });
-
-        this.events.onMessageIndexed(record);
-
-        if (type === 'notify' && !fromMe) {
-          this.events.onIncomingMessage({
-            message: record,
-            isGroup,
-            contactName,
-          });
-        }
+        indexMessage(msg, type === 'notify');
       }
     });
   }

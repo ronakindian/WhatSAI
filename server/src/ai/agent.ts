@@ -27,6 +27,7 @@ export class WhatSAIAgent {
       `Current UTC time: ${now}.`,
       `Busy mode is currently ${busy.enabled ? `ON (reason: "${busy.reason || 'Busy'}")` : 'OFF'}.`,
       'Use the provided tools whenever the user wants to search chats, read messages, send a message, schedule a message, or update busy mode.',
+      'When asked for the latest messages or today’s messages across chats, call search_chats with query "" first, then call get_recent_messages on the relevant recent chat(s) before summarizing.',
       'Be concise, helpful, and confirm exact recipient names, message text, or scheduled ISO timestamps after acting.',
       'If a tool returns a guardrail or rate-limit error, clearly explain it to the user rather than retrying blindly.',
     ].join('\n');
@@ -65,19 +66,29 @@ export class WhatSAIAgent {
         break;
       }
 
-      const modelParts: Part[] = [];
+      // Preserve the exact model parts returned by Gemini (including thoughtSignature / thought parts),
+      // which Gemini 3.x requires when sending functionResponse back on the next turn.
+      const modelParts: Part[] = response.candidates?.[0]?.content?.parts?.length
+        ? response.candidates[0].content.parts
+        : calls.map((call) => ({
+            functionCall: {
+              ...(call.id ? { id: call.id } : {}),
+              name: call.name ?? 'unknown',
+              args: (call.args ?? {}) as Record<string, unknown>,
+            },
+          }));
       const responseParts: Part[] = [];
 
       for (const call of calls) {
         const name = call.name ?? 'unknown';
         const args = (call.args ?? {}) as Record<string, unknown>;
-        modelParts.push({ functionCall: { name, args } });
 
         const trace = await executeAgentTool(name, args, this.toolCtx);
         toolCalls.push(trace);
 
         responseParts.push({
           functionResponse: {
+            ...(call.id ? { id: call.id } : {}),
             name,
             response:
               trace.result && typeof trace.result === 'object'

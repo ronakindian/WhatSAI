@@ -30,7 +30,7 @@ const envSchema = z.object({
   CORS_ORIGINS: z.string().default('*'),
   API_AUTH_TOKEN: z.string().optional().default(''),
   GEMINI_API_KEY: z.string().optional().default(''),
-  GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+  GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   SQLITE_DB_PATH: z.string().default('./data/whatsai.db'),
   AUTH_STATE_DIR: z.string().default('./auth_state'),
   WHATSAPP_MOCK: booleanString(false),
