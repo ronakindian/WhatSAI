@@ -5,14 +5,22 @@ import makeWASocket, {
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
   useMultiFileAuthState,
+  type Contact,
   type WAMessage,
   type WASocket,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import qrcodeTerminal from 'qrcode-terminal';
 import type { PairingStatus } from '../contracts/api.js';
-import type { WhatSAIRepository } from '../db/repository.js';
+import { extractRealPhoneFromJid, type WhatSAIRepository } from '../db/repository.js';
 import type { IWhatsAppClient, SendRawResult, WhatsAppClientEvents } from './types.js';
+
+function stripDeviceSuffix(jid: string): string {
+  const [userPart, domain] = jid.split('@');
+  if (!userPart || !domain) return jid;
+  const cleanUser = userPart.split(':')[0] ?? userPart;
+  return `${cleanUser}@${domain}`;
+}
 
 function extractMessageBody(msg: WAMessage): { body: string; messageType: string } {
   const content = msg.message;
@@ -56,6 +64,8 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
   private reconnectTimer: NodeJS.Timeout | null = null;
   private stopping = false;
   private readonly logger;
+  private readonly lidToPn = new Map<string, string>();
+  private readonly savedContactNames = new Map<string, string>();
 
   private status: PairingStatus = {
     state: 'disconnected',
@@ -152,6 +162,7 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
           reconnectAttempts: 0,
           lastDisconnectReason: null,
         });
+        void this.backfillExistingLidChats();
       }
 
       if (connection === 'close') {
@@ -196,23 +207,107 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
       }
     });
 
+    const canonicalizeJid = (rawJid: string, altJid?: string): string => {
+      const cleanRaw = stripDeviceSuffix(rawJid);
+      if (cleanRaw.endsWith('@lid')) {
+        if (altJid && altJid.endsWith('@s.whatsapp.net')) {
+          const cleanAlt = stripDeviceSuffix(altJid);
+          this.lidToPn.set(cleanRaw, cleanAlt);
+          this.repo.mergeChatJid(cleanRaw, cleanAlt, {
+            name: this.savedContactNames.get(cleanAlt) ?? this.savedContactNames.get(cleanRaw),
+            phone: extractRealPhoneFromJid(cleanAlt),
+          });
+          return cleanAlt;
+        }
+        const mapped = this.lidToPn.get(cleanRaw);
+        if (mapped) return mapped;
+      }
+      if (altJid && altJid.endsWith('@lid') && cleanRaw.endsWith('@s.whatsapp.net')) {
+        const cleanAltLid = stripDeviceSuffix(altJid);
+        this.lidToPn.set(cleanAltLid, cleanRaw);
+        this.repo.mergeChatJid(cleanAltLid, cleanRaw, {
+          name: this.savedContactNames.get(cleanRaw) ?? this.savedContactNames.get(cleanAltLid),
+          phone: extractRealPhoneFromJid(cleanRaw),
+        });
+      }
+      return cleanRaw;
+    };
+
+    const upsertContactRecord = (contact: Partial<Contact>): void => {
+      const rawId = contact.id ? stripDeviceSuffix(contact.id) : undefined;
+      const lid = contact.lid
+        ? stripDeviceSuffix(contact.lid)
+        : rawId?.endsWith('@lid')
+          ? rawId
+          : undefined;
+      const pn = contact.phoneNumber
+        ? stripDeviceSuffix(contact.phoneNumber)
+        : rawId?.endsWith('@s.whatsapp.net')
+          ? rawId
+          : lid
+            ? this.lidToPn.get(lid)
+            : undefined;
+
+      const targetJid = pn ?? rawId ?? lid;
+      if (!targetJid) return;
+
+      const savedName = contact.name?.trim() || undefined;
+      const fallbackName = contact.verifiedName?.trim() || contact.notify?.trim() || undefined;
+      if (savedName) {
+        this.savedContactNames.set(targetJid, savedName);
+        if (lid) this.savedContactNames.set(lid, savedName);
+      }
+
+      const bestName =
+        savedName ??
+        this.savedContactNames.get(targetJid) ??
+        (lid ? this.savedContactNames.get(lid) : undefined) ??
+        fallbackName ??
+        '';
+      const realPhone = extractRealPhoneFromJid(targetJid);
+
+      if (lid && pn && lid !== pn) {
+        this.lidToPn.set(lid, pn);
+        this.repo.mergeChatJid(lid, pn, { name: bestName || undefined, phone: realPhone });
+        return;
+      }
+
+      this.repo.upsertChat({
+        jid: targetJid,
+        name: bestName,
+        phone: realPhone,
+        isGroup: targetJid.endsWith('@g.us'),
+      });
+    };
+
     const indexMessage = (msg: WAMessage, notifyIncoming: boolean): void => {
-      const remoteJid = msg.key.remoteJid;
-      if (!remoteJid) return;
-      if (remoteJid === 'status@broadcast' || remoteJid.endsWith('@newsletter')) return;
+      const rawRemoteJid = msg.key.remoteJid;
+      if (!rawRemoteJid) return;
+      if (rawRemoteJid === 'status@broadcast' || rawRemoteJid.endsWith('@newsletter')) return;
 
       const { body, messageType } = extractMessageBody(msg);
       if (!body) return;
 
+      const remoteJid = canonicalizeJid(rawRemoteJid, msg.key.remoteJidAlt);
+      if (remoteJid.endsWith('@lid')) {
+        void this.resolveLidAsync(remoteJid);
+      }
+
       const fromMe = Boolean(msg.key.fromMe);
       const isGroup = remoteJid.endsWith('@g.us');
-      const senderJid = fromMe
+      const rawSenderJid = fromMe
         ? this.status.jid ?? 'me@s.whatsapp.net'
         : msg.key.participant ?? remoteJid;
+      const senderJid = fromMe
+        ? stripDeviceSuffix(rawSenderJid)
+        : canonicalizeJid(rawSenderJid, msg.key.participantAlt);
+
       const existingName = this.repo.getChat(remoteJid)?.name;
+      const savedName = this.savedContactNames.get(remoteJid);
+      const phoneLabel = extractRealPhoneFromJid(remoteJid);
       const contactName = fromMe
-        ? existingName ?? remoteJid
-        : msg.pushName ?? existingName ?? remoteJid;
+        ? savedName ?? existingName ?? (phoneLabel ? `+${phoneLabel}` : remoteJid)
+        : savedName ?? msg.pushName ?? existingName ?? (phoneLabel ? `+${phoneLabel}` : remoteJid);
       const timestamp = new Date(toUnixSeconds(msg.messageTimestamp) * 1000).toISOString();
 
       const record = this.repo.insertMessage({
@@ -221,10 +316,10 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
         chatName: isGroup
           ? existingName ?? remoteJid
           : fromMe
-            ? existingName ?? ''
+            ? savedName ?? existingName ?? ''
             : contactName,
         senderJid,
-        senderName: fromMe ? 'Me' : msg.pushName ?? null,
+        senderName: fromMe ? 'Me' : this.savedContactNames.get(senderJid) ?? msg.pushName ?? null,
         fromMe,
         body,
         messageType,
@@ -243,50 +338,97 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
       }
     };
 
+    sock.ev.on('lid-mapping.update', ({ lid, pn }) => {
+      if (!lid || !pn) return;
+      const cleanLid = stripDeviceSuffix(lid);
+      const cleanPn = stripDeviceSuffix(pn);
+      this.lidToPn.set(cleanLid, cleanPn);
+      this.repo.mergeChatJid(cleanLid, cleanPn, {
+        name: this.savedContactNames.get(cleanPn) ?? this.savedContactNames.get(cleanLid),
+        phone: extractRealPhoneFromJid(cleanPn),
+      });
+    });
+
     sock.ev.on('messaging-history.set', ({ chats, contacts, messages }) => {
+      // Index contacts first so LID mappings & saved phonebook names exist before chats/messages
+      for (const contact of contacts) {
+        upsertContactRecord(contact);
+      }
       for (const chat of chats) {
         if (!chat.id) continue;
+        const jid = canonicalizeJid(chat.id);
         this.repo.upsertChat({
-          jid: chat.id,
-          name: chat.name ?? chat.id,
-          isGroup: chat.id.endsWith('@g.us'),
+          jid,
+          name: this.savedContactNames.get(jid) ?? chat.name ?? '',
+          phone: extractRealPhoneFromJid(jid),
+          isGroup: jid.endsWith('@g.us'),
           unreadCount: chat.unreadCount ?? 0,
-        });
-      }
-      for (const contact of contacts) {
-        if (!contact.id) continue;
-        const name = contact.name ?? contact.notify ?? contact.verifiedName ?? contact.id;
-        this.repo.upsertChat({
-          jid: contact.id,
-          name,
-          isGroup: contact.id.endsWith('@g.us'),
         });
       }
       for (const msg of messages) {
         indexMessage(msg, false);
       }
+      void this.backfillExistingLidChats();
     });
 
     sock.ev.on('chats.upsert', (chats) => {
       for (const chat of chats) {
         if (!chat.id) continue;
+        const jid = canonicalizeJid(chat.id);
         this.repo.upsertChat({
-          jid: chat.id,
-          name: chat.name ?? chat.id,
-          isGroup: chat.id.endsWith('@g.us'),
+          jid,
+          name: this.savedContactNames.get(jid) ?? chat.name ?? '',
+          phone: extractRealPhoneFromJid(jid),
+          isGroup: jid.endsWith('@g.us'),
           unreadCount: chat.unreadCount ?? 0,
+        });
+      }
+    });
+
+    sock.ev.on('chats.update', (updates) => {
+      for (const update of updates) {
+        if (!update.id) continue;
+        const jid = canonicalizeJid(update.id);
+        this.repo.upsertChat({
+          jid,
+          name: this.savedContactNames.get(jid) ?? update.name ?? '',
+          phone: extractRealPhoneFromJid(jid),
+          isGroup: jid.endsWith('@g.us'),
+          unreadCount: update.unreadCount ?? undefined,
         });
       }
     });
 
     sock.ev.on('contacts.upsert', (contacts) => {
       for (const contact of contacts) {
-        if (!contact.id) continue;
-        const name = contact.name ?? contact.notify ?? contact.verifiedName ?? contact.id;
+        upsertContactRecord(contact);
+      }
+    });
+
+    sock.ev.on('contacts.update', (updates) => {
+      for (const update of updates) {
+        upsertContactRecord(update);
+      }
+    });
+
+    sock.ev.on('groups.upsert', (groups) => {
+      for (const group of groups) {
+        if (!group.id || !group.subject) continue;
         this.repo.upsertChat({
-          jid: contact.id,
-          name,
-          isGroup: contact.id.endsWith('@g.us'),
+          jid: group.id,
+          name: group.subject,
+          isGroup: true,
+        });
+      }
+    });
+
+    sock.ev.on('groups.update', (updates) => {
+      for (const update of updates) {
+        if (!update.id || !update.subject) continue;
+        this.repo.upsertChat({
+          jid: update.id,
+          name: update.subject,
+          isGroup: true,
         });
       }
     });
@@ -296,6 +438,36 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
         indexMessage(msg, type === 'notify');
       }
     });
+  }
+
+  private async resolveLidAsync(lid: string): Promise<string | null> {
+    const cleanLid = stripDeviceSuffix(lid);
+    const cached = this.lidToPn.get(cleanLid);
+    if (cached) return cached;
+    if (!this.sock) return null;
+
+    try {
+      const pn = await this.sock.signalRepository.lidMapping.getPNForLID(cleanLid);
+      if (pn && pn.endsWith('@s.whatsapp.net')) {
+        const cleanPn = stripDeviceSuffix(pn);
+        this.lidToPn.set(cleanLid, cleanPn);
+        this.repo.mergeChatJid(cleanLid, cleanPn, {
+          name: this.savedContactNames.get(cleanPn) ?? this.savedContactNames.get(cleanLid),
+          phone: extractRealPhoneFromJid(cleanPn),
+        });
+        return cleanPn;
+      }
+    } catch {
+      // Ignore if mapping is not yet known to Baileys
+    }
+    return null;
+  }
+
+  private async backfillExistingLidChats(): Promise<void> {
+    const lidChats = this.repo.listLidChats();
+    for (const chat of lidChats) {
+      await this.resolveLidAsync(chat.jid);
+    }
   }
 
   async stop(): Promise<void> {

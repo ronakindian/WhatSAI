@@ -489,7 +489,30 @@ async function run(): Promise<void> {
       (server.agent as unknown as { ai: unknown }).ai = origAi;
     }
 
-    console.log('\nAll 11 WhatSAI mock integration tests PASSED.');
+    // 12. @lid contact cleanup: no fake phone, merges messages cleanly, preserves saved name
+    const lidJid = '194827364512345@lid';
+    const pnJid = '919999888877@s.whatsapp.net';
+    const lidChat = server.repo.upsertChat({ jid: lidJid, name: lidJid });
+    assert.equal(lidChat.phone, null);
+    server.repo.insertMessage({
+      id: 'lid_msg_1',
+      chatJid: lidJid,
+      senderJid: lidJid,
+      fromMe: false,
+      body: 'Hey from LID chat',
+    });
+    const merged = server.repo.mergeChatJid(lidJid, pnJid, { name: 'Ankit Bhai' });
+    assert.equal(merged?.jid, pnJid);
+    assert.equal(merged?.name, 'Ankit Bhai');
+    assert.equal(merged?.phone, '919999888877');
+    assert.equal(server.repo.getChat(lidJid), null);
+    assert.equal(server.repo.getRecentMessages(pnJid, 5).some((m) => m.body === 'Hey from LID chat'), true);
+    // Subsequent raw phone/JID upsert must not overwrite saved name
+    const kept = server.repo.upsertChat({ jid: pnJid, name: '919999888877' });
+    assert.equal(kept.name, 'Ankit Bhai');
+    console.log('PASS 12: @lid chat merge, real phone extraction, and saved name preservation');
+
+    console.log('\nAll 12 WhatSAI mock integration tests PASSED.');
   } finally {
     if (badSocket) badSocket.close();
     if (socket) socket.close();

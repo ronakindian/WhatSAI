@@ -43,6 +43,29 @@ function bool(value: unknown): boolean {
   return num(value) !== 0;
 }
 
+export function extractRealPhoneFromJid(jid: string): string | null {
+  if (!jid.endsWith('@s.whatsapp.net')) return null;
+  const userPart = jid.split('@')[0]?.split(':')[0] ?? '';
+  const digits = userPart.replace(/\D/g, '');
+  return digits.length >= 6 ? digits : null;
+}
+
+export function isPlaceholderChatName(name: string | null | undefined, jid: string): boolean {
+  if (!name) return true;
+  const trimmed = name.trim();
+  if (!trimmed) return true;
+  if (trimmed === jid) return true;
+  if (
+    trimmed.endsWith('@lid') ||
+    trimmed.endsWith('@s.whatsapp.net') ||
+    trimmed.endsWith('@g.us')
+  ) {
+    return true;
+  }
+  // Treat pure phone-like digit strings as placeholders so saved names are never overwritten
+  return /^\+?[\d\s().-]+$/.test(trimmed);
+}
+
 export class WhatSAIRepository {
   constructor(
     private readonly db: DatabaseSync,
@@ -94,14 +117,28 @@ export class WhatSAIRepository {
     const isGroup = input.isGroup ?? input.jid.endsWith('@g.us');
     const phone =
       input.phone ??
-      (!isGroup && input.jid.includes('@') ? input.jid.split('@')[0] ?? null : null);
+      (!isGroup ? extractRealPhoneFromJid(input.jid) : null);
+
+    const existing = this.getChat(input.jid);
+    let nextName = input.name?.trim() || '';
+    if (existing) {
+      const existingIsPlaceholder = isPlaceholderChatName(existing.name, input.jid);
+      const incomingIsPlaceholder = isPlaceholderChatName(nextName, input.jid);
+      if (incomingIsPlaceholder && !existingIsPlaceholder) {
+        nextName = existing.name;
+      } else if (!nextName) {
+        nextName = existing.name;
+      }
+    } else if (!nextName) {
+      nextName = phone ? `+${phone}` : input.jid;
+    }
 
     this.db
       .prepare(
         `INSERT INTO chats (jid, name, phone, is_group, unread_count, last_message_preview, last_message_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(jid) DO UPDATE SET
-           name = CASE WHEN excluded.name != '' AND excluded.name != excluded.jid THEN excluded.name ELSE chats.name END,
+           name = excluded.name,
            phone = COALESCE(excluded.phone, chats.phone),
            is_group = excluded.is_group,
            unread_count = COALESCE(excluded.unread_count, chats.unread_count),
@@ -115,16 +152,105 @@ export class WhatSAIRepository {
       )
       .run(
         input.jid,
-        input.name || input.jid,
+        nextName,
         phone,
         isGroup ? 1 : 0,
-        input.unreadCount ?? 0,
+        input.unreadCount ?? existing?.unreadCount ?? 0,
         input.lastMessagePreview ?? null,
         input.lastMessageAt ?? null,
         now,
       );
 
     return this.getChat(input.jid)!;
+  }
+
+  listLidChats(): ChatSummary[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM chats WHERE jid LIKE '%@lid'`)
+      .all() as Row[];
+    return rows.map((r) => this.mapChat(r));
+  }
+
+  /**
+   * Migrates an @lid chat row and all foreign-key references into the canonical @s.whatsapp.net JID.
+   */
+  mergeChatJid(
+    fromJid: string,
+    toJid: string,
+    info?: { name?: string; phone?: string | null },
+  ): ChatSummary | null {
+    if (!fromJid || !toJid) return null;
+    if (fromJid === toJid) {
+      if (info?.name || info?.phone) {
+        return this.upsertChat({
+          jid: toJid,
+          name: info.name ?? '',
+          phone: info.phone ?? undefined,
+        });
+      }
+      return this.getChat(toJid);
+    }
+
+    const fromChat = this.getChat(fromJid);
+    const toChat = this.getChat(toJid);
+    if (!fromChat && !toChat && !info?.name && !info?.phone) {
+      return null;
+    }
+
+    const candidateName = [info?.name, toChat?.name, fromChat?.name].find(
+      (n) => !isPlaceholderChatName(n, toJid) && !isPlaceholderChatName(n, fromJid),
+    );
+    const phone =
+      info?.phone ??
+      extractRealPhoneFromJid(toJid) ??
+      toChat?.phone ??
+      null;
+    const finalName = candidateName ?? (phone ? `+${phone}` : toChat?.name ?? fromChat?.name ?? toJid);
+
+    const lastMessageAt =
+      fromChat?.lastMessageAt && (!toChat?.lastMessageAt || fromChat.lastMessageAt > toChat.lastMessageAt)
+        ? fromChat.lastMessageAt
+        : toChat?.lastMessageAt ?? null;
+    const lastMessagePreview =
+      fromChat?.lastMessageAt && (!toChat?.lastMessageAt || fromChat.lastMessageAt > toChat.lastMessageAt)
+        ? fromChat.lastMessagePreview
+        : toChat?.lastMessagePreview ?? fromChat?.lastMessagePreview ?? null;
+    const unreadCount = Math.max(fromChat?.unreadCount ?? 0, toChat?.unreadCount ?? 0);
+
+    this.db.exec('BEGIN');
+    try {
+      this.upsertChat({
+        jid: toJid,
+        name: finalName,
+        phone,
+        isGroup: toJid.endsWith('@g.us'),
+        unreadCount,
+        lastMessagePreview,
+        lastMessageAt,
+      });
+
+      this.db.prepare(`UPDATE messages SET chat_jid = ? WHERE chat_jid = ?`).run(toJid, fromJid);
+      this.db.prepare(`UPDATE messages SET sender_jid = ? WHERE sender_jid = ?`).run(toJid, fromJid);
+      this.db.prepare(`UPDATE scheduled_messages SET chat_jid = ? WHERE chat_jid = ?`).run(toJid, fromJid);
+      this.db.prepare(`UPDATE pending_approvals SET chat_jid = ? WHERE chat_jid = ?`).run(toJid, fromJid);
+      this.db.prepare(`UPDATE outbound_rate_log SET chat_jid = ? WHERE chat_jid = ?`).run(toJid, fromJid);
+
+      // Avoid UNIQUE(jid) collision if both JIDs have safety rules
+      this.db
+        .prepare(
+          `DELETE FROM safety_rules WHERE jid = ? AND EXISTS (SELECT 1 FROM safety_rules WHERE jid = ?)`,
+        )
+        .run(fromJid, toJid);
+      this.db.prepare(`UPDATE safety_rules SET jid = ? WHERE jid = ?`).run(toJid, fromJid);
+
+      this.db.prepare(`DELETE FROM chats WHERE jid = ?`).run(fromJid);
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+
+    return this.getChat(toJid);
   }
 
   private mapChat(row: Row): ChatSummary {
