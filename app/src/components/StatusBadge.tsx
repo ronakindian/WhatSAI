@@ -10,7 +10,7 @@ interface Props {
 }
 
 const STATUS_META: Record<WhatsAppConnectionState, { label: string; color: string; bg: string }> = {
-  connected: { label: 'WA Connected', color: colors.primary, bg: colors.primarySoft },
+  connected: { label: 'WA Connected', color: colors.primaryBright, bg: colors.primarySoft },
   qr_ready: { label: 'Scan QR', color: colors.warning, bg: colors.warningSoft },
   connecting: { label: 'Connecting…', color: colors.info, bg: 'rgba(83,189,235,0.16)' },
   logged_out: { label: 'Logged Out', color: colors.danger, bg: colors.dangerSoft },

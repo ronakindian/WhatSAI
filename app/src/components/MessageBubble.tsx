@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   chipTextOk: {
-    color: colors.primary,
+    color: colors.primaryBright,
   },
   chipTextErr: {
     color: colors.danger,

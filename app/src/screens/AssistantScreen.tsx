@@ -21,6 +21,7 @@ import {
 } from 'expo-audio';
 import * as Clipboard from 'expo-clipboard';
 import { File } from 'expo-file-system';
+import { BrandLogo } from '../components/BrandLogo';
 import { DraftCard } from '../components/DraftCard';
 import { MessageBubble } from '../components/MessageBubble';
 import { StatusBadge } from '../components/StatusBadge';
@@ -279,7 +280,8 @@ export function AssistantScreen({
     >
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <Text style={styles.title}>WhatSAI Assistant</Text>
+          <BrandLogo size={28} />
+          <Text style={styles.title}>WhatSAI</Text>
           <StatusBadge state={pairingStatus.state} socketConnected={socketConnected} compact />
         </View>
         <Pressable onPress={handleClear} hitSlop={10}>
@@ -311,8 +313,8 @@ export function AssistantScreen({
         onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Ionicons name="sparkles-outline" size={38} color={colors.primary} />
-            <Text style={styles.emptyTitle}>Your WhatsApp AI Command Center</Text>
+            <BrandLogo size={96} withTile />
+            <Text style={styles.emptyTitle}>WhatSAI Command Center</Text>
             <Text style={styles.emptySubtitle}>
               Type, paste, or tap the mic to search chats, read messages, send with human typing delays, schedule texts, or toggle busy mode.
             </Text>
@@ -467,12 +469,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
     borderRadius: 999,
   },
   promptText: {
-    color: colors.primary,
+    color: colors.primaryBright,
     fontSize: 12,
     fontWeight: '600',
   },

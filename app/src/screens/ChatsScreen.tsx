@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
+import { BrandLogo } from '../components/BrandLogo';
 import { apiClient } from '../services/api';
 import { colors } from '../theme/colors';
 import type { ChatSummary, MessageRecord } from '../types/api';
@@ -241,7 +242,10 @@ export function ChatsScreen({ lastIncomingMessage }: Props) {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Chats</Text>
+        <View style={styles.headerLeft}>
+          <BrandLogo size={26} />
+          <Text style={styles.title}>Chats</Text>
+        </View>
         <Pressable onPress={() => void fetchChats(query)} hitSlop={10}>
           <Ionicons name="refresh" size={20} color={colors.textMuted} />
         </Pressable>
@@ -339,6 +343,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   title: { color: colors.text, fontSize: 18, fontWeight: '700' },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',

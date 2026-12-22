@@ -14,6 +14,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
+import { BrandLogo } from '../components/BrandLogo';
 import { StatusBadge } from '../components/StatusBadge';
 import type { ServerConfig } from '../config/storage';
 import { apiClient } from '../services/api';
@@ -138,7 +139,10 @@ export function LinkDeviceScreen({
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.headerRow}>
-        <Text style={styles.headerTitle}>Link Device</Text>
+        <View style={styles.headerBrand}>
+          <BrandLogo size={28} />
+          <Text style={styles.headerTitle}>Link Device</Text>
+        </View>
         <StatusBadge state={pairingStatus.state} socketConnected={socketConnected} />
       </View>
 
@@ -149,7 +153,7 @@ export function LinkDeviceScreen({
         {pairingStatus.qr ? (
           <View style={styles.qrBox}>
             <View style={styles.qrWhite}>
-              <QRCode value={pairingStatus.qr} size={220} backgroundColor="#FFFFFF" color="#0B141A" />
+              <QRCode value={pairingStatus.qr} size={220} backgroundColor="#FFFFFF" color="#112131" />
             </View>
             <Text style={styles.hintCenter}>
               Open WhatsApp → Linked Devices → Link a Device and scan this live QR code.
@@ -291,6 +295,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 14, gap: 14, paddingBottom: 32 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  headerBrand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   headerTitle: { color: colors.text, fontSize: 19, fontWeight: '700' },
   card: {
     backgroundColor: colors.surfaceElevated,

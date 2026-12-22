@@ -39,7 +39,7 @@ export async function registerDevicePushToken(): Promise<string | null> {
           name: 'Draft Approvals',
           importance: Notifications.AndroidImportance.HIGH,
           vibrationPattern: [0, 250, 250, 250],
-          lightColor: '#00A884',
+          lightColor: '#36B75A',
         });
       } catch {
         // Ignored inside Expo Go on Android (SDK 53+ limits native notification channels)
