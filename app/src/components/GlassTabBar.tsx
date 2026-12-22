@@ -1,12 +1,19 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
 
-const ICON_MAP: Record<string, { active: keyof typeof Ionicons.glyphMap; inactive: keyof typeof Ionicons.glyphMap; label: string }> = {
+const ICON_MAP: Record<
+  string,
+  {
+    active: keyof typeof Ionicons.glyphMap;
+    inactive: keyof typeof Ionicons.glyphMap;
+    label: string;
+  }
+> = {
   Assistant: { active: 'sparkles', inactive: 'sparkles-outline', label: 'AI' },
   Chats: { active: 'chatbubbles', inactive: 'chatbubbles-outline', label: 'Chats' },
   Scheduled: { active: 'time', inactive: 'time-outline', label: 'Queue' },
@@ -14,16 +21,101 @@ const ICON_MAP: Record<string, { active: keyof typeof Ionicons.glyphMap; inactiv
   Link: { active: 'qr-code', inactive: 'qr-code-outline', label: 'Link' },
 };
 
+function TabButton({
+  label,
+  iconName,
+  focused,
+  badge,
+  onPress,
+}: {
+  label: string;
+  iconName: keyof typeof Ionicons.glyphMap;
+  focused: boolean;
+  badge?: string | number;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  const scale = useRef(new Animated.Value(focused ? 1 : 0.96)).current;
+
+  useEffect(() => {
+    Animated.spring(scale, {
+      toValue: focused ? 1.03 : 0.96,
+      friction: 6,
+      tension: 120,
+      useNativeDriver: true,
+    }).start();
+  }, [focused, scale]);
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={focused ? { selected: true } : {}}
+      onPress={onPress}
+      style={styles.tabPress}
+    >
+      <Animated.View
+        style={[
+          styles.tabItem,
+          focused && {
+            backgroundColor: colors.primarySoft,
+            borderWidth: 1,
+            borderColor: colors.primaryBorder,
+          },
+          { transform: [{ scale }] },
+        ]}
+      >
+        <View style={styles.iconWrap}>
+          <Ionicons
+            name={iconName}
+            size={20}
+            color={focused ? colors.primaryBright : colors.textMuted}
+          />
+          {badge !== undefined ? (
+            <View style={[styles.badge, { backgroundColor: colors.primaryBright }]}>
+              <Text style={[styles.badgeText, { color: colors.bgDeep }]}>{String(badge)}</Text>
+            </View>
+          ) : null}
+        </View>
+        <Text
+          style={[styles.label, { color: focused ? colors.primaryBright : colors.textMuted }]}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+      </Animated.View>
+    </Pressable>
+  );
+}
+
 export function GlassTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const bottomOffset = Math.max(insets.bottom, 10);
 
   return (
     <View pointerEvents="box-none" style={[styles.outer, { bottom: bottomOffset }]}>
-      <View style={styles.pillShell}>
-        <BlurView intensity={48} tint="dark" style={StyleSheet.absoluteFill} />
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.tint]} />
-        <View pointerEvents="none" style={styles.topSheen} />
+      <View
+        style={[
+          styles.pillShell,
+          { borderColor: colors.borderStrong, shadowColor: colors.shadowColor },
+        ]}
+      >
+        <BlurView
+          intensity={48}
+          tint={isDark ? 'dark' : 'light'}
+          style={StyleSheet.absoluteFill}
+        />
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: colors.tabBarTint }]}
+        />
+        <View
+          pointerEvents="none"
+          style={[
+            styles.topSheen,
+            { backgroundColor: isDark ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.9)' },
+          ]}
+        />
 
         <View style={styles.row}>
           {state.routes.map((route, index) => {
@@ -35,44 +127,24 @@ export function GlassTabBar({ state, descriptors, navigation }: BottomTabBarProp
             };
             const badge = descriptors[route.key]?.options.tabBarBadge;
 
-            const onPress = () => {
-              const event = navigation.emit({
-                type: 'tabPress',
-                target: route.key,
-                canPreventDefault: true,
-              });
-              if (!focused && !event.defaultPrevented) {
-                navigation.navigate(route.name);
-              }
-            };
-
             return (
-              <Pressable
+              <TabButton
                 key={route.key}
-                accessibilityRole="button"
-                accessibilityState={focused ? { selected: true } : {}}
-                onPress={onPress}
-                style={[styles.tabItem, focused && styles.tabItemActive]}
-              >
-                <View style={styles.iconWrap}>
-                  <Ionicons
-                    name={focused ? meta.active : meta.inactive}
-                    size={20}
-                    color={focused ? colors.primaryBright : colors.textMuted}
-                  />
-                  {badge !== undefined ? (
-                    <View style={styles.badge}>
-                      <Text style={styles.badgeText}>{String(badge)}</Text>
-                    </View>
-                  ) : null}
-                </View>
-                <Text
-                  style={[styles.label, focused && styles.labelActive]}
-                  numberOfLines={1}
-                >
-                  {meta.label}
-                </Text>
-              </Pressable>
+                label={meta.label}
+                iconName={focused ? meta.active : meta.inactive}
+                focused={focused}
+                badge={badge}
+                onPress={() => {
+                  const event = navigation.emit({
+                    type: 'tabPress',
+                    target: route.key,
+                    canPreventDefault: true,
+                  });
+                  if (!focused && !event.defaultPrevented) {
+                    navigation.navigate(route.name);
+                  }
+                }}
+              />
             );
           })}
         </View>
@@ -94,15 +166,10 @@ const styles = StyleSheet.create({
     borderRadius: 32,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: colors.borderStrong,
-    shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.38,
+    shadowOpacity: 0.28,
     shadowRadius: 20,
     elevation: 14,
-  },
-  tint: {
-    backgroundColor: 'rgba(14, 26, 38, 0.72)',
   },
   topSheen: {
     position: 'absolute',
@@ -110,7 +177,6 @@ const styles = StyleSheet.create({
     left: 24,
     right: 24,
     height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.28)',
   },
   row: {
     flex: 1,
@@ -118,23 +184,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-around',
     paddingHorizontal: 6,
+    gap: 2,
   },
+  tabPress: { flex: 1 },
   tabItem: {
-    flex: 1,
     height: 48,
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
   },
-  tabItemActive: {
-    backgroundColor: colors.primarySoft,
-    borderWidth: 1,
-    borderColor: colors.primaryBorder,
-  },
-  iconWrap: {
-    position: 'relative',
-  },
+  iconWrap: { position: 'relative' },
   badge: {
     position: 'absolute',
     top: -4,
@@ -143,21 +203,9 @@ const styles = StyleSheet.create({
     height: 16,
     borderRadius: 8,
     paddingHorizontal: 4,
-    backgroundColor: colors.primaryBright,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: {
-    color: colors.bgDeep,
-    fontSize: 9,
-    fontWeight: '800',
-  },
-  label: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  labelActive: {
-    color: colors.primaryBright,
-  },
+  badgeText: { fontSize: 9, fontWeight: '800' },
+  label: { fontSize: 10, fontWeight: '600' },
 });

@@ -22,6 +22,14 @@ function stripDeviceSuffix(jid: string): string {
   return `${cleanUser}@${domain}`;
 }
 
+function isIgnoredJid(jid: string): boolean {
+  return (
+    jid === 'status@broadcast' ||
+    jid.endsWith('@broadcast') ||
+    jid.endsWith('@newsletter')
+  );
+}
+
 function extractMessageBody(msg: WAMessage): { body: string; messageType: string } {
   const content = msg.message;
   if (!content) return { body: '', messageType: 'unknown' };
@@ -66,6 +74,7 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
   private readonly logger;
   private readonly lidToPn = new Map<string, string>();
   private readonly savedContactNames = new Map<string, string>();
+  private readonly pendingGroupLookups = new Set<string>();
 
   private status: PairingStatus = {
     state: 'disconnected',
@@ -163,6 +172,7 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
           lastDisconnectReason: null,
         });
         void this.backfillExistingLidChats();
+        void this.syncAllGroupNames();
       }
 
       if (connection === 'close') {
@@ -249,7 +259,7 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
             : undefined;
 
       const targetJid = pn ?? rawId ?? lid;
-      if (!targetJid) return;
+      if (!targetJid || isIgnoredJid(targetJid)) return;
 
       const savedName = contact.name?.trim() || undefined;
       const fallbackName = contact.verifiedName?.trim() || contact.notify?.trim() || undefined;
@@ -282,8 +292,7 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
 
     const indexMessage = (msg: WAMessage, notifyIncoming: boolean): void => {
       const rawRemoteJid = msg.key.remoteJid;
-      if (!rawRemoteJid) return;
-      if (rawRemoteJid === 'status@broadcast' || rawRemoteJid.endsWith('@newsletter')) return;
+      if (!rawRemoteJid || isIgnoredJid(rawRemoteJid)) return;
 
       const { body, messageType } = extractMessageBody(msg);
       if (!body) return;
@@ -295,6 +304,10 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
 
       const fromMe = Boolean(msg.key.fromMe);
       const isGroup = remoteJid.endsWith('@g.us');
+      const existingName = this.repo.getChat(remoteJid)?.name;
+      if (isGroup && (!existingName || existingName === remoteJid || existingName.endsWith('@g.us'))) {
+        void this.resolveGroupNameAsync(remoteJid);
+      }
       const rawSenderJid = fromMe
         ? this.status.jid ?? 'me@s.whatsapp.net'
         : msg.key.participant ?? remoteJid;
@@ -302,7 +315,6 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
         ? stripDeviceSuffix(rawSenderJid)
         : canonicalizeJid(rawSenderJid, msg.key.participantAlt);
 
-      const existingName = this.repo.getChat(remoteJid)?.name;
       const savedName = this.savedContactNames.get(remoteJid);
       const phoneLabel = extractRealPhoneFromJid(remoteJid);
       const contactName = fromMe
@@ -357,6 +369,7 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
       for (const chat of chats) {
         if (!chat.id) continue;
         const jid = canonicalizeJid(chat.id);
+        if (isIgnoredJid(jid)) continue;
         this.repo.upsertChat({
           jid,
           name: this.savedContactNames.get(jid) ?? chat.name ?? '',
@@ -369,12 +382,14 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
         indexMessage(msg, false);
       }
       void this.backfillExistingLidChats();
+      void this.syncAllGroupNames();
     });
 
     sock.ev.on('chats.upsert', (chats) => {
       for (const chat of chats) {
         if (!chat.id) continue;
         const jid = canonicalizeJid(chat.id);
+        if (isIgnoredJid(jid)) continue;
         this.repo.upsertChat({
           jid,
           name: this.savedContactNames.get(jid) ?? chat.name ?? '',
@@ -389,6 +404,7 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
       for (const update of updates) {
         if (!update.id) continue;
         const jid = canonicalizeJid(update.id);
+        if (isIgnoredJid(jid)) continue;
         this.repo.upsertChat({
           jid,
           name: this.savedContactNames.get(jid) ?? update.name ?? '',
@@ -467,6 +483,49 @@ export class BaileysWhatsAppClient implements IWhatsAppClient {
     const lidChats = this.repo.listLidChats();
     for (const chat of lidChats) {
       await this.resolveLidAsync(chat.jid);
+    }
+  }
+
+  private async syncAllGroupNames(): Promise<void> {
+    if (!this.sock) return;
+    try {
+      const groups = await this.sock.groupFetchAllParticipating();
+      for (const [jid, meta] of Object.entries(groups)) {
+        if (!jid || !meta.subject) continue;
+        this.repo.upsertChat({
+          jid,
+          name: meta.subject,
+          isGroup: true,
+        });
+      }
+    } catch {
+      // Fallback to per-group lookup for any unnamed group rows
+    }
+
+    const unnamed = this.repo.listUnnamedGroupChats();
+    for (const chat of unnamed) {
+      await this.resolveGroupNameAsync(chat.jid);
+    }
+  }
+
+  private async resolveGroupNameAsync(groupJid: string): Promise<void> {
+    if (!this.sock || !groupJid.endsWith('@g.us')) return;
+    if (this.pendingGroupLookups.has(groupJid)) return;
+    this.pendingGroupLookups.add(groupJid);
+
+    try {
+      const meta = await this.sock.groupMetadata(groupJid);
+      if (meta?.subject) {
+        this.repo.upsertChat({
+          jid: groupJid,
+          name: meta.subject,
+          isGroup: true,
+        });
+      }
+    } catch {
+      // Ignore if group metadata is inaccessible (e.g. left group)
+    } finally {
+      this.pendingGroupLookups.delete(groupJid);
     }
   }
 

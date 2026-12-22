@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandLogo } from '../components/BrandLogo';
 import { GlassBackdrop } from '../components/GlassBackdrop';
 import { apiClient } from '../services/api';
-import { colors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
 import type { ChatSummary, MessageRecord } from '../types/api';
 
 interface Props {
@@ -36,7 +36,16 @@ function formatShortTime(iso: string | null): string {
     : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
+function displayChatTitle(chat: ChatSummary): string {
+  if (chat.name && !chat.name.endsWith('@g.us') && !chat.name.endsWith('@lid')) {
+    return chat.name;
+  }
+  if (chat.isGroup) return 'Group chat';
+  return chat.phone ? `+${chat.phone}` : chat.name || chat.jid;
+}
+
 export function ChatsScreen({ lastIncomingMessage }: Props) {
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const tabClearance = Math.max(insets.bottom, 10) + 74;
 
@@ -130,6 +139,7 @@ export function ChatsScreen({ lastIncomingMessage }: Props) {
   };
 
   if (activeChat) {
+    const title = displayChatTitle(activeChat);
     return (
       <GlassBackdrop>
         <KeyboardAvoidingView
@@ -137,18 +147,32 @@ export function ChatsScreen({ lastIncomingMessage }: Props) {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           keyboardVerticalOffset={10}
         >
-          <View style={styles.header}>
-            <BlurView intensity={32} tint="dark" style={StyleSheet.absoluteFill} />
-            <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.headerTint]} />
+          <View style={[styles.header, { borderBottomColor: colors.border }]}>
+            <BlurView
+              intensity={32}
+              tint={isDark ? 'dark' : 'light'}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, { backgroundColor: colors.headerTint }]}
+            />
             <View style={styles.threadHeaderRow}>
-              <Pressable onPress={() => setActiveChat(null)} style={styles.iconPill} hitSlop={8}>
+              <Pressable
+                onPress={() => setActiveChat(null)}
+                style={[
+                  styles.iconPill,
+                  { backgroundColor: colors.glassHighlight, borderColor: colors.border },
+                ]}
+                hitSlop={8}
+              >
                 <Ionicons name="arrow-back" size={18} color={colors.text} />
               </Pressable>
               <View style={styles.threadInfo}>
-                <Text style={styles.threadName} numberOfLines={1} selectable>
-                  {activeChat.name}
+                <Text style={[styles.threadName, { color: colors.text }]} numberOfLines={1} selectable>
+                  {title}
                 </Text>
-                <Text style={styles.threadSub} numberOfLines={1} selectable>
+                <Text style={[styles.threadSub, { color: colors.textMuted }]} numberOfLines={1} selectable>
                   {activeChat.isGroup
                     ? 'Group'
                     : activeChat.phone
@@ -157,7 +181,10 @@ export function ChatsScreen({ lastIncomingMessage }: Props) {
                 </Text>
               </View>
               <Pressable
-                style={styles.iconPill}
+                style={[
+                  styles.iconPill,
+                  { backgroundColor: colors.glassHighlight, borderColor: colors.border },
+                ]}
                 onPress={() => void handleCopy('chat-id', activeChat.phone || activeChat.jid)}
                 hitSlop={8}
               >
@@ -183,20 +210,38 @@ export function ChatsScreen({ lastIncomingMessage }: Props) {
               onContentSizeChange={() => msgListRef.current?.scrollToEnd({ animated: false })}
               renderItem={({ item }) => (
                 <View style={[styles.msgWrap, item.fromMe ? styles.alignEnd : styles.alignStart]}>
-                  <View style={[styles.bubbleShell, item.fromMe ? styles.meShell : styles.themShell]}>
-                    <BlurView intensity={28} tint="dark" style={StyleSheet.absoluteFill} />
+                  <View
+                    style={[
+                      styles.bubbleShell,
+                      item.fromMe ? styles.meShell : styles.themShell,
+                      { borderColor: item.fromMe ? colors.primaryBorder : colors.border },
+                    ]}
+                  >
+                    <BlurView
+                      intensity={28}
+                      tint={isDark ? 'dark' : 'light'}
+                      style={StyleSheet.absoluteFill}
+                    />
                     <View
                       pointerEvents="none"
                       style={[
                         StyleSheet.absoluteFill,
-                        item.fromMe ? styles.meTint : styles.themTint,
+                        { backgroundColor: item.fromMe ? colors.userBubble : colors.assistantBubble },
                       ]}
                     />
                     <View style={styles.bubbleInner}>
                       {!item.fromMe && item.senderName && activeChat.isGroup ? (
-                        <Text style={styles.senderName}>{item.senderName}</Text>
+                        <Text style={[styles.senderName, { color: colors.info }]}>
+                          {item.senderName}
+                        </Text>
                       ) : null}
-                      <Text style={styles.msgBody} selectable>
+                      <Text
+                        style={[
+                          styles.msgBody,
+                          { color: item.fromMe ? colors.userBubbleText : colors.text },
+                        ]}
+                        selectable
+                      >
                         {item.body}
                       </Text>
                       <View style={styles.msgFooter}>
@@ -204,10 +249,23 @@ export function ChatsScreen({ lastIncomingMessage }: Props) {
                           <Ionicons
                             name={copiedId === item.id ? 'checkmark' : 'copy-outline'}
                             size={11}
-                            color={copiedId === item.id ? colors.primaryBright : colors.textDim}
+                            color={
+                              copiedId === item.id
+                                ? item.fromMe
+                                  ? colors.white
+                                  : colors.primaryBright
+                                : item.fromMe
+                                  ? 'rgba(255,255,255,0.7)'
+                                  : colors.textDim
+                            }
                           />
                         </Pressable>
-                        <Text style={styles.msgTime}>
+                        <Text
+                          style={[
+                            styles.msgTime,
+                            { color: item.fromMe ? 'rgba(255,255,255,0.75)' : colors.textMuted },
+                          ]}
+                        >
                           {item.isAutoReply ? 'Auto · ' : ''}
                           {formatShortTime(item.timestamp)}
                         </Text>
@@ -218,31 +276,46 @@ export function ChatsScreen({ lastIncomingMessage }: Props) {
               )}
               ListEmptyComponent={
                 <View style={styles.center}>
-                  <Text style={styles.emptyText}>No messages synced yet.</Text>
+                  <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                    No messages synced yet.
+                  </Text>
                 </View>
               }
             />
           )}
 
           <View style={[styles.composerWrap, { marginBottom: tabClearance }]}>
-            <View style={styles.composerShell}>
-              <BlurView intensity={42} tint="dark" style={StyleSheet.absoluteFill} />
-              <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.composerTint]} />
+            <View style={[styles.composerShell, { borderColor: colors.borderStrong }]}>
+              <BlurView
+                intensity={42}
+                tint={isDark ? 'dark' : 'light'}
+                style={StyleSheet.absoluteFill}
+              />
+              <View
+                pointerEvents="none"
+                style={[StyleSheet.absoluteFill, { backgroundColor: colors.composerTint }]}
+              />
               <View style={styles.inputRow}>
                 <Pressable style={styles.pasteBtn} onPress={() => void handlePaste()} hitSlop={6}>
                   <Ionicons name="clipboard-outline" size={18} color={colors.textMuted} />
                 </Pressable>
                 <TextInput
-                  style={styles.textInput}
+                  style={[styles.textInput, { color: colors.text }]}
                   value={replyText}
                   onChangeText={setReplyText}
-                  placeholder={`Message ${activeChat.name}…`}
+                  placeholder={`Message ${title}…`}
                   placeholderTextColor={colors.textDim}
                   multiline
                   maxLength={2000}
                 />
                 <Pressable
-                  style={[styles.sendBtn, (!replyText.trim() || sending) && styles.sendDisabled]}
+                  style={[
+                    styles.sendBtn,
+                    {
+                      backgroundColor:
+                        !replyText.trim() || sending ? colors.surfaceInput : colors.primaryBright,
+                    },
+                  ]}
                   onPress={() => void handleSend()}
                   disabled={!replyText.trim() || sending}
                 >
@@ -262,28 +335,49 @@ export function ChatsScreen({ lastIncomingMessage }: Props) {
 
   return (
     <GlassBackdrop>
-      <View style={styles.header}>
-        <BlurView intensity={32} tint="dark" style={StyleSheet.absoluteFill} />
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.headerTint]} />
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+        <BlurView
+          intensity={32}
+          tint={isDark ? 'dark' : 'light'}
+          style={StyleSheet.absoluteFill}
+        />
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: colors.headerTint }]}
+        />
         <View style={styles.headerRow}>
           <View style={styles.headerLeft}>
             <BrandLogo size={26} />
-            <Text style={styles.title}>Chats</Text>
+            <Text style={[styles.title, { color: colors.text }]}>Chats</Text>
           </View>
-          <Pressable style={styles.iconPill} onPress={() => void fetchChats(query)} hitSlop={8}>
+          <Pressable
+            style={[
+              styles.iconPill,
+              { backgroundColor: colors.glassHighlight, borderColor: colors.border },
+            ]}
+            onPress={() => void fetchChats(query)}
+            hitSlop={8}
+          >
             <Ionicons name="refresh" size={17} color={colors.textMuted} />
           </Pressable>
         </View>
       </View>
 
       <View style={styles.searchOuter}>
-        <View style={styles.searchShell}>
-          <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.searchTint]} />
+        <View style={[styles.searchShell, { borderColor: colors.border }]}>
+          <BlurView
+            intensity={30}
+            tint={isDark ? 'dark' : 'light'}
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { backgroundColor: colors.surfaceInput }]}
+          />
           <View style={styles.searchInner}>
             <Ionicons name="search" size={16} color={colors.textMuted} />
             <TextInput
-              style={styles.searchInput}
+              style={[styles.searchInput, { color: colors.text }]}
               value={query}
               onChangeText={setQuery}
               placeholder="Search chats…"
@@ -302,7 +396,12 @@ export function ChatsScreen({ lastIncomingMessage }: Props) {
       <FlatList
         data={chats}
         keyExtractor={(item) => item.jid}
-        contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: tabClearance + 20, gap: 8, flexGrow: 1 }}
+        contentContainerStyle={{
+          paddingHorizontal: 14,
+          paddingBottom: tabClearance + 24,
+          gap: 8,
+          flexGrow: 1,
+        }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -315,14 +414,22 @@ export function ChatsScreen({ lastIncomingMessage }: Props) {
         }
         renderItem={({ item }) => (
           <Pressable
-            style={styles.chatCard}
+            style={[
+              styles.chatCard,
+              { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
+            ]}
             onPress={() => {
               setActiveChat(item);
               setMessages([]);
               void fetchMessages(item);
             }}
           >
-            <View style={[styles.avatar, item.isGroup && styles.groupAvatar]}>
+            <View
+              style={[
+                styles.avatar,
+                { backgroundColor: item.isGroup ? '#2B5B84' : colors.primaryDark },
+              ]}
+            >
               <Ionicons
                 name={item.isGroup ? 'people' : 'person'}
                 size={18}
@@ -331,18 +438,22 @@ export function ChatsScreen({ lastIncomingMessage }: Props) {
             </View>
             <View style={styles.chatBody}>
               <View style={styles.chatTop}>
-                <Text style={styles.chatName} numberOfLines={1}>
-                  {item.name}
+                <Text style={[styles.chatName, { color: colors.text }]} numberOfLines={1}>
+                  {displayChatTitle(item)}
                 </Text>
-                <Text style={styles.chatTime}>{formatShortTime(item.lastMessageAt)}</Text>
+                <Text style={[styles.chatTime, { color: colors.textDim }]}>
+                  {formatShortTime(item.lastMessageAt)}
+                </Text>
               </View>
               <View style={styles.chatBottom}>
-                <Text style={styles.chatPreview} numberOfLines={1}>
+                <Text style={[styles.chatPreview, { color: colors.textMuted }]} numberOfLines={1}>
                   {item.lastMessagePreview || 'No messages yet'}
                 </Text>
                 {item.unreadCount > 0 ? (
-                  <View style={styles.unreadBadge}>
-                    <Text style={styles.unreadText}>{item.unreadCount}</Text>
+                  <View style={[styles.unreadBadge, { backgroundColor: colors.primaryBright }]}>
+                    <Text style={[styles.unreadText, { color: colors.bgDeep }]}>
+                      {item.unreadCount}
+                    </Text>
                   </View>
                 ) : null}
               </View>
@@ -356,7 +467,9 @@ export function ChatsScreen({ lastIncomingMessage }: Props) {
             ) : (
               <>
                 <Ionicons name="chatbubbles-outline" size={34} color={colors.textDim} />
-                <Text style={styles.emptyText}>No chats synced yet.</Text>
+                <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                  No chats synced yet.
+                </Text>
               </>
             )}
           </View>
@@ -368,12 +481,7 @@ export function ChatsScreen({ lastIncomingMessage }: Props) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  header: {
-    overflow: 'hidden',
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  headerTint: { backgroundColor: 'rgba(14, 26, 38, 0.55)' },
+  header: { overflow: 'hidden', borderBottomWidth: 1 },
   headerRow: {
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -382,60 +490,35 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  title: { color: colors.text, fontSize: 19, fontWeight: '700', letterSpacing: -0.2 },
+  title: { fontSize: 19, fontWeight: '700', letterSpacing: -0.2 },
   iconPill: {
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: colors.glassHighlight,
     borderWidth: 1,
-    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   searchOuter: { paddingHorizontal: 14, paddingVertical: 10 },
-  searchShell: {
-    borderRadius: 999,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  searchTint: { backgroundColor: colors.surfaceInput },
-  searchInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
-  searchInput: { flex: 1, color: colors.text, fontSize: 14, paddingVertical: 0 },
+  searchShell: { borderRadius: 999, overflow: 'hidden', borderWidth: 1 },
+  searchInner: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 9 },
+  searchInput: { flex: 1, fontSize: 14, paddingVertical: 0 },
   chatCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     padding: 12,
     borderRadius: 20,
-    backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: colors.border,
   },
-  avatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: colors.primaryDark,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  groupAvatar: { backgroundColor: '#2B5B84' },
+  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   chatBody: { flex: 1, gap: 3 },
   chatTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  chatName: { color: colors.text, fontSize: 15, fontWeight: '600', flex: 1 },
-  chatTime: { color: colors.textDim, fontSize: 11 },
+  chatName: { fontSize: 15, fontWeight: '600', flex: 1 },
+  chatTime: { fontSize: 11 },
   chatBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  chatPreview: { color: colors.textMuted, fontSize: 13, flex: 1 },
+  chatPreview: { fontSize: 13, flex: 1 },
   unreadBadge: {
-    backgroundColor: colors.primaryBright,
     borderRadius: 999,
     minWidth: 20,
     height: 20,
@@ -443,76 +526,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  unreadText: { color: colors.bgDeep, fontSize: 11, fontWeight: '800' },
-  threadHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
+  unreadText: { fontSize: 11, fontWeight: '800' },
+  threadHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
   threadInfo: { flex: 1 },
-  threadName: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  threadSub: { color: colors.textMuted, fontSize: 11 },
+  threadName: { fontSize: 16, fontWeight: '700' },
+  threadSub: { fontSize: 11 },
   msgList: { paddingVertical: 12, flexGrow: 1 },
   msgWrap: { marginVertical: 3, paddingHorizontal: 14 },
   alignEnd: { alignItems: 'flex-end' },
   alignStart: { alignItems: 'flex-start' },
-  bubbleShell: {
-    maxWidth: '84%',
-    borderRadius: 18,
-    overflow: 'hidden',
-    borderWidth: 1,
-  },
-  meShell: { borderColor: colors.primaryBorder, borderBottomRightRadius: 5 },
-  themShell: { borderColor: colors.border, borderBottomLeftRadius: 5 },
-  meTint: { backgroundColor: colors.userBubble },
-  themTint: { backgroundColor: colors.assistantBubble },
+  bubbleShell: { maxWidth: '84%', borderRadius: 18, overflow: 'hidden', borderWidth: 1 },
+  meShell: { borderBottomRightRadius: 5 },
+  themShell: { borderBottomLeftRadius: 5 },
   bubbleInner: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6 },
-  senderName: { color: colors.info, fontSize: 11, fontWeight: '700', marginBottom: 2 },
-  msgBody: { color: colors.text, fontSize: 14, lineHeight: 20 },
-  msgFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 8,
-    marginTop: 4,
-  },
-  msgTime: { color: colors.textMuted, fontSize: 10 },
+  senderName: { fontSize: 11, fontWeight: '700', marginBottom: 2 },
+  msgBody: { fontSize: 14, lineHeight: 20 },
+  msgFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 4 },
+  msgTime: { fontSize: 10 },
   composerWrap: { paddingHorizontal: 14, paddingTop: 6 },
-  composerShell: {
-    borderRadius: 28,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
-  composerTint: { backgroundColor: 'rgba(20, 35, 50, 0.72)' },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    paddingLeft: 8,
-    paddingRight: 6,
-    paddingVertical: 6,
-    gap: 6,
-  },
+  composerShell: { borderRadius: 28, overflow: 'hidden', borderWidth: 1 },
+  inputRow: { flexDirection: 'row', alignItems: 'flex-end', paddingLeft: 8, paddingRight: 6, paddingVertical: 6, gap: 6 },
   pasteBtn: { width: 34, height: 38, alignItems: 'center', justifyContent: 'center' },
-  textInput: {
-    flex: 1,
-    color: colors.text,
-    fontSize: 14,
-    paddingHorizontal: 4,
-    paddingVertical: 8,
-    maxHeight: 100,
-  },
-  sendBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.primaryBright,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sendDisabled: { backgroundColor: colors.surfaceInput },
+  textInput: { flex: 1, fontSize: 14, paddingHorizontal: 4, paddingVertical: 8, maxHeight: 100 },
+  sendBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 10 },
-  emptyText: { color: colors.textMuted, fontSize: 13, textAlign: 'center' },
+  emptyText: { fontSize: 13, textAlign: 'center' },
 });

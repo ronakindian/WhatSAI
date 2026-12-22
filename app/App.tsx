@@ -1,10 +1,16 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { DarkTheme, NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
+import {
+  DarkTheme,
+  DefaultTheme,
+  NavigationContainer,
+  useNavigationContainerRef,
+} from '@react-navigation/native';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import type { Socket } from 'socket.io-client';
+import { AnimatedSplash } from './src/components/AnimatedSplash';
 import { GlassTabBar } from './src/components/GlassTabBar';
 import {
   DEFAULT_SERVER_CONFIG,
@@ -23,7 +29,7 @@ import {
   registerDevicePushToken,
 } from './src/services/notifications';
 import { connectRealtimeSocket } from './src/services/socket';
-import { colors } from './src/theme/colors';
+import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import type {
   AssistantTurn,
   BusyModeSettings,
@@ -83,22 +89,12 @@ const INITIAL_RATE: RateLimitStatus = {
   windowResetInMs: 0,
 };
 
-const NAV_THEME = {
-  ...DarkTheme,
-  colors: {
-    ...DarkTheme.colors,
-    background: colors.bg,
-    card: colors.surface,
-    text: colors.text,
-    border: colors.border,
-    primary: colors.primary,
-  },
-};
-
-export default function App() {
+function AppShell() {
+  const { colors, isDark } = useTheme();
   const navRef = useNavigationContainerRef<RootTabParamList>();
   const socketRef = useRef<Socket<ServerToClientEvents> | null>(null);
 
+  const [showSplash, setShowSplash] = useState(true);
   const [serverConfig, setServerConfig] = useState<ServerConfig>(DEFAULT_SERVER_CONFIG);
   const [configLoaded, setConfigLoaded] = useState(false);
   const [socketConnected, setSocketConnected] = useState(false);
@@ -115,12 +111,27 @@ export default function App() {
   const [rateLimit, setRateLimit] = useState<RateLimitStatus>(INITIAL_RATE);
   const [lastIncomingMessage, setLastIncomingMessage] = useState<MessageRecord | null>(null);
 
+  const navTheme = useMemo(() => {
+    const base = isDark ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        background: colors.bg,
+        card: colors.bg,
+        text: colors.text,
+        border: colors.border,
+        primary: colors.primaryBright,
+      },
+    };
+  }, [colors, isDark]);
+
   const refreshApprovals = useCallback(async () => {
     try {
       const res = await apiClient.listApprovals('pending');
       setApprovals(res.approvals);
     } catch {
-      // ignore transient network errors
+      // ignore transient errors
     }
   }, []);
 
@@ -165,12 +176,12 @@ export default function App() {
       setSafetyRules(settings.safetyRules);
       setRateLimit(settings.rateLimitStatus);
     } catch {
-      // Server may not be reachable yet until user configures LAN URL on Link Device tab
+      // Server may not be configured yet
     }
   }, []);
 
   useEffect(() => {
-    loadServerConfig().then((cfg) => {
+    void loadServerConfig().then((cfg) => {
       setServerConfig(cfg);
       apiClient.configure(cfg);
       setConfigLoaded(true);
@@ -199,19 +210,12 @@ export default function App() {
       onSocketState: (connected, error) => {
         setSocketConnected(connected);
         setSocketError(error ?? null);
-        if (connected) {
-          void refreshAll();
-        }
+        if (connected) void refreshAll();
       },
-      onStatus: (status) => {
-        setPairingStatus(status);
-      },
-      onQr: ({ qr, updatedAt }) => {
-        setPairingStatus((prev) => ({ ...prev, qr, qrUpdatedAt: updatedAt }));
-      },
-      onMessage: (message) => {
-        setLastIncomingMessage(message);
-      },
+      onStatus: (status) => setPairingStatus(status),
+      onQr: ({ qr, updatedAt }) =>
+        setPairingStatus((prev) => ({ ...prev, qr, qrUpdatedAt: updatedAt })),
+      onMessage: (message) => setLastIncomingMessage(message),
       onApprovalCreated: (approval) => {
         setApprovals((prev) => [approval, ...prev.filter((a) => a.id !== approval.id)]);
         void presentLocalDraftNotification(approval.contactName, approval.draftText);
@@ -235,9 +239,7 @@ export default function App() {
         setGuardrails(payload.guardrails);
         setSafetyRules(payload.safetyRules);
       },
-      onRateUpdated: (rate) => {
-        setRateLimit(rate);
-      },
+      onRateUpdated: (rate) => setRateLimit(rate),
     });
 
     socketRef.current = socket;
@@ -254,21 +256,17 @@ export default function App() {
   const pendingScheduledCount = scheduledJobs.filter((j) => j.status === 'pending').length;
 
   return (
-    <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
-        <StatusBar style="light" />
-        <NavigationContainer ref={navRef} theme={NAV_THEME}>
-          <Tab.Navigator
-            tabBar={(props) => <GlassTabBar {...props} />}
-            screenOptions={{
-              headerShown: false,
-            }}
-          >
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <NavigationContainer ref={navRef} theme={navTheme}>
+        <Tab.Navigator
+          tabBar={(props) => <GlassTabBar {...props} />}
+          screenOptions={{ headerShown: false }}
+        >
           <Tab.Screen
             name="Assistant"
             options={{
               tabBarBadge: approvals.length > 0 ? approvals.length : undefined,
-              tabBarBadgeStyle: { backgroundColor: colors.warning, color: colors.bg },
             }}
           >
             {() => (
@@ -322,9 +320,20 @@ export default function App() {
               />
             )}
           </Tab.Screen>
-          </Tab.Navigator>
-        </NavigationContainer>
-      </SafeAreaView>
+        </Tab.Navigator>
+      </NavigationContainer>
+
+      {showSplash ? <AnimatedSplash onFinish={() => setShowSplash(false)} /> : null}
+    </SafeAreaView>
+  );
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <AppShell />
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }

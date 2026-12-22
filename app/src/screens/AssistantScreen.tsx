@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -29,13 +30,13 @@ import { GlassBackdrop } from '../components/GlassBackdrop';
 import { MessageBubble } from '../components/MessageBubble';
 import { StatusBadge } from '../components/StatusBadge';
 import { apiClient } from '../services/api';
-import { colors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
 import type { AssistantTurn, PairingStatus, PendingApproval } from '../types/api';
 
 const QUICK_PROMPTS = [
   'Latest messages today',
   'Search chats',
-  'Turn on busy mode',
+  'Who created you?',
 ];
 
 function formatDuration(seconds: number): string {
@@ -63,6 +64,7 @@ export function AssistantScreen({
   onRefreshApprovals,
   onRefreshAll,
 }: Props) {
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const tabClearance = Math.max(insets.bottom, 10) + 74;
 
@@ -71,18 +73,30 @@ export function AssistantScreen({
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const listRef = useRef<FlatList<AssistantTurn>>(null);
+  const pulse = useRef(new Animated.Value(1)).current;
   const recorder = useAudioRecorder(RecordingPresets.LOW_QUALITY);
 
   useEffect(() => {
     if (!isRecording) {
       setRecordingSeconds(0);
+      pulse.setValue(1);
       return;
     }
     const timer = setInterval(() => {
       setRecordingSeconds((prev) => prev + 1);
     }, 1000);
-    return () => clearInterval(timer);
-  }, [isRecording]);
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 0.35, duration: 550, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1, duration: 550, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => {
+      clearInterval(timer);
+      loop.stop();
+    };
+  }, [isRecording, pulse]);
 
   const sendMessage = async (textOverride?: string) => {
     const text = (textOverride ?? input).trim();
@@ -133,9 +147,7 @@ export function AssistantScreen({
 
   const handlePaste = async () => {
     const text = await Clipboard.getStringAsync();
-    if (text) {
-      setInput((prev) => (prev ? `${prev}${text}` : text));
-    }
+    if (text) setInput((prev) => (prev ? `${prev}${text}` : text));
   };
 
   const startVoiceRecording = async () => {
@@ -143,14 +155,10 @@ export function AssistantScreen({
     try {
       const permission = await AudioModule.requestRecordingPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert('Microphone needed', 'Allow microphone access to use voice commands.');
+        Alert.alert('Microphone needed', 'Allow microphone access for voice commands.');
         return;
       }
-
-      await setAudioModeAsync({
-        allowsRecording: true,
-        playsInSilentMode: true,
-      });
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
       recorder.record();
       setIsRecording(true);
@@ -189,7 +197,6 @@ export function AssistantScreen({
       await recorder.stop();
       const uri = recorder.uri;
       if (!uri) throw new Error('No audio recorded.');
-
       const audioBase64 = await new File(uri).base64();
       if (!audioBase64 || audioBase64.length < 16) {
         throw new Error('Recording was too short. Try again.');
@@ -273,17 +280,31 @@ export function AssistantScreen({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={10}
       >
-        <View style={styles.header}>
-          <BlurView intensity={32} tint="dark" style={StyleSheet.absoluteFill} />
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.headerTint]} />
+        <View style={[styles.header, { borderBottomColor: colors.border }]}>
+          <BlurView
+            intensity={32}
+            tint={isDark ? 'dark' : 'light'}
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { backgroundColor: colors.headerTint }]}
+          />
           <View style={styles.headerRow}>
             <View style={styles.headerLeft}>
               <BrandLogo size={28} />
-              <Text style={styles.title}>WhatSAI</Text>
+              <Text style={[styles.title, { color: colors.text }]}>WhatSAI</Text>
               <StatusBadge state={pairingStatus.state} socketConnected={socketConnected} compact />
             </View>
             {turns.length > 0 ? (
-              <Pressable style={styles.iconPill} onPress={handleClear} hitSlop={8}>
+              <Pressable
+                style={[
+                  styles.iconPill,
+                  { backgroundColor: colors.glassHighlight, borderColor: colors.border },
+                ]}
+                onPress={handleClear}
+                hitSlop={8}
+              >
                 <Ionicons name="trash-outline" size={17} color={colors.textMuted} />
               </Pressable>
             ) : null}
@@ -314,19 +335,29 @@ export function AssistantScreen({
           onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
           ListEmptyComponent={
             <View style={styles.empty}>
-              <BrandLogo size={92} withTile />
-              <Text style={styles.emptyTitle}>Ask WhatSAI anything</Text>
-              <Text style={styles.emptySubtitle}>
+              <BrandLogo size={96} withTile float />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                Ask WhatSAI anything
+              </Text>
+              <Text style={[styles.emptySubtitle, { color: colors.textMuted }]}>
                 Read chats, send or schedule messages, or tap the mic to speak.
               </Text>
               <View style={styles.promptRow}>
                 {QUICK_PROMPTS.map((prompt) => (
                   <Pressable
                     key={prompt}
-                    style={styles.promptChip}
+                    style={[
+                      styles.promptChip,
+                      {
+                        backgroundColor: colors.surfaceElevated,
+                        borderColor: colors.borderStrong,
+                      },
+                    ]}
                     onPress={() => void sendMessage(prompt)}
                   >
-                    <Text style={styles.promptText}>{prompt}</Text>
+                    <Text style={[styles.promptText, { color: colors.primaryBright }]}>
+                      {prompt}
+                    </Text>
                   </Pressable>
                 ))}
               </View>
@@ -335,26 +366,38 @@ export function AssistantScreen({
         />
 
         <View style={[styles.composerWrap, { marginBottom: tabClearance }]}>
-          <View style={styles.composerShell}>
-            <BlurView intensity={42} tint="dark" style={StyleSheet.absoluteFill} />
-            <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.composerTint]} />
+          <View style={[styles.composerShell, { borderColor: colors.borderStrong }]}>
+            <BlurView
+              intensity={42}
+              tint={isDark ? 'dark' : 'light'}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, { backgroundColor: colors.composerTint }]}
+            />
 
             {isRecording ? (
               <View style={styles.recordingRow}>
                 <Pressable
-                  style={styles.cancelVoiceBtn}
+                  style={[styles.cancelVoiceBtn, { backgroundColor: colors.dangerSoft }]}
                   onPress={() => void cancelVoiceRecording()}
                 >
                   <Ionicons name="close" size={18} color={colors.danger} />
                 </Pressable>
                 <View style={styles.recordingStatus}>
-                  <View style={styles.recDot} />
-                  <Text style={styles.recordingText}>
+                  <Animated.View
+                    style={[
+                      styles.recDot,
+                      { backgroundColor: colors.danger, opacity: pulse },
+                    ]}
+                  />
+                  <Text style={[styles.recordingText, { color: colors.text }]}>
                     Recording {formatDuration(recordingSeconds)}
                   </Text>
                 </View>
                 <Pressable
-                  style={styles.stopSendBtn}
+                  style={[styles.stopSendBtn, { backgroundColor: colors.primaryBright }]}
                   onPress={() => void stopAndSendVoice()}
                 >
                   <Ionicons name="arrow-up" size={18} color={colors.white} />
@@ -366,7 +409,7 @@ export function AssistantScreen({
                   <Ionicons name="clipboard-outline" size={18} color={colors.textMuted} />
                 </Pressable>
                 <TextInput
-                  style={styles.textInput}
+                  style={[styles.textInput, { color: colors.text }]}
                   value={input}
                   onChangeText={setInput}
                   placeholder="Message WhatSAI…"
@@ -376,7 +419,13 @@ export function AssistantScreen({
                 />
                 {input.trim().length > 0 || sending ? (
                   <Pressable
-                    style={[styles.actionBtn, (!input.trim() || sending) && styles.actionDisabled]}
+                    style={[
+                      styles.actionBtn,
+                      {
+                        backgroundColor:
+                          !input.trim() || sending ? colors.surfaceInput : colors.primaryBright,
+                      },
+                    ]}
                     onPress={() => void sendMessage()}
                     disabled={!input.trim() || sending}
                   >
@@ -388,7 +437,7 @@ export function AssistantScreen({
                   </Pressable>
                 ) : (
                   <Pressable
-                    style={[styles.actionBtn, styles.micBtn]}
+                    style={[styles.actionBtn, { backgroundColor: colors.primary }]}
                     onPress={() => void startVoiceRecording()}
                   >
                     <Ionicons name="mic" size={19} color={colors.white} />
@@ -405,14 +454,7 @@ export function AssistantScreen({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  header: {
-    overflow: 'hidden',
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  headerTint: {
-    backgroundColor: 'rgba(14, 26, 38, 0.55)',
-  },
+  header: { overflow: 'hidden', borderBottomWidth: 1 },
   headerRow: {
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -420,40 +462,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
-    flex: 1,
-  },
-  title: {
-    color: colors.text,
-    fontSize: 19,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-  },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 9, flex: 1 },
+  title: { fontSize: 19, fontWeight: '700', letterSpacing: -0.2 },
   iconPill: {
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: colors.glassHighlight,
     borderWidth: 1,
-    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  approvalsWrap: {
-    maxHeight: 220,
-    paddingHorizontal: 14,
-  },
-  approvalsContent: {
-    paddingTop: 10,
-    gap: 10,
-  },
-  listContent: {
-    paddingVertical: 12,
-    flexGrow: 1,
-  },
+  approvalsWrap: { maxHeight: 220, paddingHorizontal: 14 },
+  approvalsContent: { paddingTop: 10, gap: 10 },
+  listContent: { paddingVertical: 12, flexGrow: 1 },
   empty: {
     flex: 1,
     justifyContent: 'center',
@@ -461,126 +482,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
     gap: 12,
   },
-  emptyTitle: {
-    color: colors.text,
-    fontSize: 20,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-    textAlign: 'center',
-    marginTop: 4,
-  },
-  emptySubtitle: {
-    color: colors.textMuted,
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  promptRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 8,
-    marginTop: 8,
-  },
-  promptChip: {
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-  },
-  promptText: {
-    color: colors.primaryBright,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  composerWrap: {
-    paddingHorizontal: 14,
-    paddingTop: 6,
-  },
-  composerShell: {
-    borderRadius: 28,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
-  composerTint: {
-    backgroundColor: 'rgba(20, 35, 50, 0.72)',
-  },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    paddingLeft: 8,
-    paddingRight: 6,
-    paddingVertical: 6,
-    gap: 6,
-  },
-  pasteBtn: {
-    width: 34,
-    height: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  textInput: {
-    flex: 1,
-    color: colors.text,
-    fontSize: 15,
-    paddingHorizontal: 4,
-    paddingVertical: 8,
-    maxHeight: 110,
-  },
-  actionBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.primaryBright,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  micBtn: {
-    backgroundColor: colors.primary,
-  },
-  actionDisabled: {
-    backgroundColor: colors.surfaceInput,
-  },
-  recordingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 6,
-    gap: 10,
-  },
-  cancelVoiceBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.dangerSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  recordingStatus: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  recDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: colors.danger,
-  },
-  recordingText: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  stopSendBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.primaryBright,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  emptyTitle: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3, textAlign: 'center', marginTop: 6 },
+  emptySubtitle: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
+  promptRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 8 },
+  promptChip: { borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
+  promptText: { fontSize: 12, fontWeight: '600' },
+  composerWrap: { paddingHorizontal: 14, paddingTop: 6 },
+  composerShell: { borderRadius: 28, overflow: 'hidden', borderWidth: 1 },
+  inputRow: { flexDirection: 'row', alignItems: 'flex-end', paddingLeft: 8, paddingRight: 6, paddingVertical: 6, gap: 6 },
+  pasteBtn: { width: 34, height: 38, alignItems: 'center', justifyContent: 'center' },
+  textInput: { flex: 1, fontSize: 15, paddingHorizontal: 4, paddingVertical: 8, maxHeight: 110 },
+  actionBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  recordingRow: { flexDirection: 'row', alignItems: 'center', padding: 6, gap: 10 },
+  cancelVoiceBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  recordingStatus: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  recDot: { width: 9, height: 9, borderRadius: 5 },
+  recordingText: { fontSize: 14, fontWeight: '600' },
+  stopSendBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
 });

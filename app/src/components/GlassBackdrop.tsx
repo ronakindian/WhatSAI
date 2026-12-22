@@ -1,17 +1,61 @@
-import React from 'react';
-import { StyleSheet, View } from 'react-native';
-import { colors } from '../theme/colors';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { useTheme } from '../theme/ThemeContext';
 
 /**
- * Atmospheric dark slate backdrop with subtle ambient green & steel-blue light orbs
- * so frosted glass cards and the floating tab bar have real depth behind them.
+ * Soft atmospheric backdrop with gently breathing light orbs behind frosted glass surfaces.
  */
 export function GlassBackdrop({ children }: { children: React.ReactNode }) {
+  const { colors } = useTheme();
+  const drift = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(drift, {
+          toValue: 1,
+          duration: 6000,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(drift, {
+          toValue: 0,
+          duration: 6000,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [drift]);
+
+  const orb1Y = drift.interpolate({ inputRange: [0, 1], outputRange: [0, 26] });
+  const orb2Y = drift.interpolate({ inputRange: [0, 1], outputRange: [0, -24] });
+
   return (
-    <View style={styles.root}>
-      <View pointerEvents="none" style={styles.orbTopRight} />
-      <View pointerEvents="none" style={styles.orbMiddleLeft} />
-      <View pointerEvents="none" style={styles.orbBottomRight} />
+    <View style={[styles.root, { backgroundColor: colors.bg }]}>
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.orbTopRight,
+          { backgroundColor: colors.glowGreen, transform: [{ translateY: orb1Y }] },
+        ]}
+      />
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.orbMiddleLeft,
+          { backgroundColor: colors.glowBlue, transform: [{ translateY: orb2Y }] },
+        ]}
+      />
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.orbBottomRight,
+          { backgroundColor: colors.glowGreen, transform: [{ translateY: orb2Y }] },
+        ]}
+      />
       {children}
     </View>
   );
@@ -20,33 +64,29 @@ export function GlassBackdrop({ children }: { children: React.ReactNode }) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.bg,
   },
   orbTopRight: {
     position: 'absolute',
-    top: -110,
-    right: -90,
-    width: 300,
-    height: 300,
-    borderRadius: 150,
-    backgroundColor: colors.glowGreen,
+    top: -180,
+    right: -160,
+    width: 440,
+    height: 440,
+    borderRadius: 220,
   },
   orbMiddleLeft: {
     position: 'absolute',
-    top: '34%',
-    left: -130,
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    backgroundColor: colors.glowBlue,
+    top: '28%',
+    left: -210,
+    width: 420,
+    height: 420,
+    borderRadius: 210,
   },
   orbBottomRight: {
     position: 'absolute',
-    bottom: -90,
-    right: -100,
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    backgroundColor: 'rgba(54, 183, 90, 0.10)',
+    bottom: -180,
+    right: -160,
+    width: 400,
+    height: 400,
+    borderRadius: 200,
   },
 });

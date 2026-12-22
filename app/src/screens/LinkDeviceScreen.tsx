@@ -22,7 +22,7 @@ import { GlassCard } from '../components/GlassCard';
 import { StatusBadge } from '../components/StatusBadge';
 import type { ServerConfig } from '../config/storage';
 import { apiClient } from '../services/api';
-import { colors } from '../theme/colors';
+import { useTheme } from '../theme/ThemeContext';
 import type { HealthResponse, PairingStatus } from '../types/api';
 
 interface Props {
@@ -44,6 +44,7 @@ export function LinkDeviceScreen({
   onSaveServerConfig,
   onRefresh,
 }: Props) {
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const tabClearance = Math.max(insets.bottom, 10) + 96;
 
@@ -141,65 +142,88 @@ export function LinkDeviceScreen({
 
   return (
     <GlassBackdrop>
-      <View style={styles.header}>
-        <BlurView intensity={32} tint="dark" style={StyleSheet.absoluteFill} />
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.headerTint]} />
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+        <BlurView
+          intensity={32}
+          tint={isDark ? 'dark' : 'light'}
+          style={StyleSheet.absoluteFill}
+        />
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: colors.headerTint }]}
+        />
         <View style={styles.headerRow}>
           <View style={styles.headerBrand}>
             <BrandLogo size={28} />
-            <Text style={styles.title}>Link</Text>
+            <Text style={[styles.title, { color: colors.text }]}>Link</Text>
           </View>
           <StatusBadge state={pairingStatus.state} socketConnected={socketConnected} />
         </View>
       </View>
 
       <ScrollView contentContainerStyle={{ padding: 14, gap: 14, paddingBottom: tabClearance }}>
-        <GlassCard highlight={pairingStatus.state === 'connected'}>
-          <Text style={styles.sectionTitle}>WhatsApp</Text>
+        <GlassCard highlight={pairingStatus.state === 'connected'} delay={0}>
+          <Text style={[styles.sectionTitle, { color: colors.primaryBright }]}>WhatsApp</Text>
 
           {pairingStatus.qr ? (
             <View style={styles.qrBox}>
               <View style={styles.qrWhite}>
                 <QRCode value={pairingStatus.qr} size={210} backgroundColor="#FFFFFF" color="#112131" />
               </View>
-              <Text style={styles.hintCenter}>
+              <Text style={[styles.hintCenter, { color: colors.textMuted }]}>
                 WhatsApp → Linked Devices → Scan QR
               </Text>
             </View>
           ) : pairingStatus.state === 'connected' ? (
             <View style={styles.connectedBox}>
               <Ionicons name="checkmark-circle" size={44} color={colors.primaryBright} />
-              <Text style={styles.connectedTitle}>
+              <Text style={[styles.connectedTitle, { color: colors.text }]}>
                 {pairingStatus.displayName || 'Connected'}
               </Text>
-              <Text style={styles.hint} selectable>
+              <Text style={[styles.hint, { color: colors.textMuted }]} selectable>
                 {pairingStatus.phone ? `+${pairingStatus.phone}` : pairingStatus.jid || 'Active'}
               </Text>
             </View>
           ) : (
             <View style={styles.connectedBox}>
               <ActivityIndicator size="large" color={colors.primaryBright} />
-              <Text style={styles.hintCenter}>
+              <Text style={[styles.hintCenter, { color: colors.textMuted }]}>
                 {pairingStatus.lastDisconnectReason || 'Waiting for QR…'}
               </Text>
             </View>
           )}
 
           <View style={styles.btnRow}>
-            <Pressable style={[styles.btn, styles.secondaryBtn]} onPress={handleReconnect} disabled={acting}>
-              <Text style={styles.secondaryBtnText}>Reconnect</Text>
+            <Pressable
+              style={[
+                styles.btn,
+                { backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primaryBorder },
+              ]}
+              onPress={handleReconnect}
+              disabled={acting}
+            >
+              <Text style={[styles.btnText, { color: colors.primaryBright }]}>Reconnect</Text>
             </Pressable>
-            <Pressable style={[styles.btn, styles.dangerBtn]} onPress={handleLogout} disabled={acting}>
-              <Text style={styles.dangerBtnText}>New QR</Text>
+            <Pressable
+              style={[styles.btn, { backgroundColor: colors.dangerSoft }]}
+              onPress={handleLogout}
+              disabled={acting}
+            >
+              <Text style={[styles.btnText, { color: colors.danger }]}>New QR</Text>
             </Pressable>
           </View>
         </GlassCard>
 
-        <GlassCard>
-          <Text style={styles.sectionTitle}>Status</Text>
+        <GlassCard delay={55}>
+          <Text style={[styles.sectionTitle, { color: colors.primaryBright }]}>Status</Text>
           <View style={styles.statGrid}>
-            <View style={styles.statItem}>
-              <Text style={styles.statLabel}>Bridge</Text>
+            <View
+              style={[
+                styles.statItem,
+                { backgroundColor: colors.glassHighlight, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.statLabel, { color: colors.textMuted }]}>Bridge</Text>
               <Text
                 style={[
                   styles.statValue,
@@ -209,36 +233,71 @@ export function LinkDeviceScreen({
                 {socketConnected ? 'Online' : 'Offline'}
               </Text>
             </View>
-            <View style={styles.statItem}>
-              <Text style={styles.statLabel}>Gemini</Text>
-              <Text style={styles.statValue}>
+            <View
+              style={[
+                styles.statItem,
+                { backgroundColor: colors.glassHighlight, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.statLabel, { color: colors.textMuted }]}>Gemini</Text>
+              <Text style={[styles.statValue, { color: colors.text }]}>
                 {health ? (health.geminiConfigured ? 'Ready' : 'Offline') : '—'}
               </Text>
             </View>
-            <View style={styles.statItem}>
-              <Text style={styles.statLabel}>Drafts</Text>
-              <Text style={styles.statValue}>{health ? health.pendingApprovals : '—'}</Text>
+            <View
+              style={[
+                styles.statItem,
+                { backgroundColor: colors.glassHighlight, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.statLabel, { color: colors.textMuted }]}>Drafts</Text>
+              <Text style={[styles.statValue, { color: colors.text }]}>
+                {health ? health.pendingApprovals : '—'}
+              </Text>
             </View>
-            <View style={styles.statItem}>
-              <Text style={styles.statLabel}>Uptime</Text>
-              <Text style={styles.statValue}>{health ? `${health.uptimeSeconds}s` : '—'}</Text>
+            <View
+              style={[
+                styles.statItem,
+                { backgroundColor: colors.glassHighlight, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.statLabel, { color: colors.textMuted }]}>Uptime</Text>
+              <Text style={[styles.statValue, { color: colors.text }]}>
+                {health ? `${health.uptimeSeconds}s` : '—'}
+              </Text>
             </View>
           </View>
-          {socketError ? <Text style={styles.errText}>{socketError}</Text> : null}
+          {socketError ? (
+            <Text style={[styles.errText, { color: colors.danger }]}>{socketError}</Text>
+          ) : null}
         </GlassCard>
 
-        <GlassCard>
+        <GlassCard delay={110}>
           <View style={styles.configHeader}>
-            <Text style={styles.sectionTitle}>Server</Text>
-            <Pressable style={styles.scanBtn} onPress={() => void openScanner()}>
+            <Text style={[styles.sectionTitle, { color: colors.primaryBright }]}>Server</Text>
+            <Pressable
+              style={[
+                styles.scanBtn,
+                { backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder },
+              ]}
+              onPress={() => void openScanner()}
+            >
               <Ionicons name="qr-code-outline" size={14} color={colors.primaryBright} />
-              <Text style={styles.scanBtnText}>Scan QR</Text>
+              <Text style={[styles.scanBtnText, { color: colors.primaryBright }]}>Scan QR</Text>
             </Pressable>
           </View>
 
           <View style={styles.inputWithBtn}>
             <TextInput
-              style={[styles.input, styles.flexInput]}
+              style={[
+                styles.input,
+                styles.flexInput,
+                {
+                  backgroundColor: colors.surfaceInput,
+                  borderColor: colors.border,
+                  color: colors.text,
+                },
+              ]}
               value={urlInput}
               onChangeText={setUrlInput}
               autoCapitalize="none"
@@ -247,7 +306,10 @@ export function LinkDeviceScreen({
               placeholderTextColor={colors.textDim}
             />
             <Pressable
-              style={styles.pasteBtn}
+              style={[
+                styles.pasteBtn,
+                { backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder },
+              ]}
               onPress={() => void Clipboard.getStringAsync().then((t) => t && setUrlInput(t.trim()))}
             >
               <Ionicons name="clipboard-outline" size={17} color={colors.primaryBright} />
@@ -256,7 +318,15 @@ export function LinkDeviceScreen({
 
           <View style={styles.inputWithBtn}>
             <TextInput
-              style={[styles.input, styles.flexInput]}
+              style={[
+                styles.input,
+                styles.flexInput,
+                {
+                  backgroundColor: colors.surfaceInput,
+                  borderColor: colors.border,
+                  color: colors.text,
+                },
+              ]}
               value={tokenInput}
               onChangeText={setTokenInput}
               autoCapitalize="none"
@@ -266,15 +336,24 @@ export function LinkDeviceScreen({
               placeholderTextColor={colors.textDim}
             />
             <Pressable
-              style={styles.pasteBtn}
+              style={[
+                styles.pasteBtn,
+                { backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder },
+              ]}
               onPress={() => void Clipboard.getStringAsync().then((t) => t && setTokenInput(t.trim()))}
             >
               <Ionicons name="clipboard-outline" size={17} color={colors.primaryBright} />
             </Pressable>
           </View>
 
-          <Pressable style={styles.primaryBtn} onPress={() => void handleSaveConfig()} disabled={saving}>
-            <Text style={styles.primaryBtnText}>{saving ? 'Connecting…' : 'Save & connect'}</Text>
+          <Pressable
+            style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
+            onPress={() => void handleSaveConfig()}
+            disabled={saving}
+          >
+            <Text style={[styles.primaryBtnText, { color: colors.white }]}>
+              {saving ? 'Connecting…' : 'Save & connect'}
+            </Text>
           </Pressable>
         </GlassCard>
       </ScrollView>
@@ -286,8 +365,11 @@ export function LinkDeviceScreen({
             barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
             onBarcodeScanned={onBarcodeScanned}
           />
-          <Pressable style={styles.closeScanner} onPress={() => setScannerOpen(false)}>
-            <Text style={styles.primaryBtnText}>Close</Text>
+          <Pressable
+            style={[styles.closeScanner, { backgroundColor: colors.primary }]}
+            onPress={() => setScannerOpen(false)}
+          >
+            <Text style={[styles.primaryBtnText, { color: colors.white }]}>Close</Text>
           </Pressable>
         </View>
       </Modal>
@@ -296,12 +378,7 @@ export function LinkDeviceScreen({
 }
 
 const styles = StyleSheet.create({
-  header: {
-    overflow: 'hidden',
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  headerTint: { backgroundColor: 'rgba(14, 26, 38, 0.55)' },
+  header: { overflow: 'hidden', borderBottomWidth: 1 },
   headerRow: {
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -310,80 +387,39 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   headerBrand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  title: { color: colors.text, fontSize: 19, fontWeight: '700', letterSpacing: -0.2 },
-  sectionTitle: { color: colors.primaryBright, fontSize: 13, fontWeight: '700', letterSpacing: 0.3 },
+  title: { fontSize: 19, fontWeight: '700', letterSpacing: -0.2 },
+  sectionTitle: { fontSize: 13, fontWeight: '700', letterSpacing: 0.3 },
   qrBox: { alignItems: 'center', gap: 10, paddingVertical: 6 },
   qrWhite: { padding: 14, backgroundColor: '#FFFFFF', borderRadius: 18 },
   connectedBox: { alignItems: 'center', gap: 6, paddingVertical: 14 },
-  connectedTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
-  hint: { color: colors.textMuted, fontSize: 13 },
-  hintCenter: { color: colors.textMuted, fontSize: 13, textAlign: 'center' },
+  connectedTitle: { fontSize: 17, fontWeight: '700' },
+  hint: { fontSize: 13 },
+  hintCenter: { fontSize: 13, textAlign: 'center' },
   btnRow: { flexDirection: 'row', gap: 10 },
   btn: { flex: 1, paddingVertical: 10, borderRadius: 999, alignItems: 'center' },
-  secondaryBtn: { backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primaryBorder },
-  secondaryBtnText: { color: colors.primaryBright, fontWeight: '700', fontSize: 13 },
-  dangerBtn: { backgroundColor: colors.dangerSoft },
-  dangerBtnText: { color: colors.danger, fontWeight: '700', fontSize: 13 },
+  btnText: { fontWeight: '700', fontSize: 13 },
   statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  statItem: {
-    width: '47%',
-    backgroundColor: colors.glassHighlight,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 14,
-    padding: 11,
-    gap: 2,
-  },
-  statLabel: { color: colors.textMuted, fontSize: 11 },
-  statValue: { color: colors.text, fontSize: 15, fontWeight: '700' },
-  errText: { color: colors.danger, fontSize: 12 },
+  statItem: { width: '47%', borderWidth: 1, borderRadius: 14, padding: 11, gap: 2 },
+  statLabel: { fontSize: 11 },
+  statValue: { fontSize: 15, fontWeight: '700' },
+  errText: { fontSize: 12 },
   configHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   scanBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: colors.primarySoft,
     borderWidth: 1,
-    borderColor: colors.primaryBorder,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 999,
   },
-  scanBtnText: { color: colors.primaryBright, fontSize: 12, fontWeight: '600' },
-  input: {
-    backgroundColor: colors.surfaceInput,
-    borderWidth: 1,
-    borderColor: colors.border,
-    color: colors.text,
-    borderRadius: 14,
-    paddingHorizontal: 13,
-    paddingVertical: 10,
-    fontSize: 14,
-  },
+  scanBtnText: { fontSize: 12, fontWeight: '600' },
+  input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 13, paddingVertical: 10, fontSize: 14 },
   inputWithBtn: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flexInput: { flex: 1 },
-  pasteBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    backgroundColor: colors.primarySoft,
-    borderWidth: 1,
-    borderColor: colors.primaryBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryBtn: {
-    backgroundColor: colors.primary,
-    borderRadius: 999,
-    paddingVertical: 11,
-    alignItems: 'center',
-  },
-  primaryBtnText: { color: colors.white, fontWeight: '700', fontSize: 14 },
+  pasteBtn: { width: 42, height: 42, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  primaryBtn: { borderRadius: 999, paddingVertical: 11, alignItems: 'center' },
+  primaryBtnText: { fontWeight: '700', fontSize: 14 },
   scannerContainer: { flex: 1, backgroundColor: '#000', justifyContent: 'flex-end', padding: 24 },
-  closeScanner: {
-    backgroundColor: colors.primary,
-    paddingVertical: 14,
-    borderRadius: 999,
-    alignItems: 'center',
-  },
+  closeScanner: { paddingVertical: 14, borderRadius: 999, alignItems: 'center' },
 });

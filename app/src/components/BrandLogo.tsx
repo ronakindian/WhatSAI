@@ -1,15 +1,41 @@
-import React from 'react';
-import { Image, StyleSheet, View } from 'react-native';
-import { colors } from '../theme/colors';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
+import { useTheme } from '../theme/ThemeContext';
 
 const logoMark = require('../../assets/splash-icon.png');
 
 interface Props {
   size?: number;
   withTile?: boolean;
+  float?: boolean;
 }
 
-export function BrandLogo({ size = 28, withTile = false }: Props) {
+export function BrandLogo({ size = 28, withTile = false, float = false }: Props) {
+  const { colors } = useTheme();
+  const y = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!float) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(y, {
+          toValue: -6,
+          duration: 2100,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(y, {
+          toValue: 0,
+          duration: 2100,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [float, y]);
+
   if (!withTile) {
     return (
       <Image
@@ -21,13 +47,17 @@ export function BrandLogo({ size = 28, withTile = false }: Props) {
   }
 
   return (
-    <View
+    <Animated.View
       style={[
         styles.tile,
         {
           width: size,
           height: size,
           borderRadius: Math.round(size * 0.26),
+          backgroundColor: colors.surfaceElevated,
+          borderColor: colors.borderStrong,
+          shadowColor: colors.primaryBright,
+          transform: float ? [{ translateY: y }] : undefined,
         },
       ]}
     >
@@ -36,21 +66,18 @@ export function BrandLogo({ size = 28, withTile = false }: Props) {
         style={{ width: size * 0.84, height: size * 0.84 }}
         resizeMode="contain"
       />
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   tile: {
-    backgroundColor: colors.surfaceElevated,
     borderWidth: 1.5,
-    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.primaryBright,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.22,
-    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.24,
+    shadowRadius: 16,
     elevation: 6,
   },
 });

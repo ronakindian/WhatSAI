@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
+import { useTheme } from '../theme/ThemeContext';
 import { GlassCard } from './GlassCard';
-import { colors } from '../theme/colors';
 import type { PendingApproval } from '../types/api';
 
 interface Props {
@@ -12,6 +12,7 @@ interface Props {
 }
 
 export function DraftCard({ approval, onApprove, onReject }: Props) {
+  const { colors } = useTheme();
   const [draft, setDraft] = useState(approval.draftText);
   const [busy, setBusy] = useState(false);
 
@@ -38,20 +39,27 @@ export function DraftCard({ approval, onApprove, onReject }: Props) {
   return (
     <GlassCard highlight contentStyle={styles.content} intensity={38}>
       <View style={styles.headerRow}>
-        <Text style={styles.title} numberOfLines={1}>
+        <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
           {approval.contactName}
         </Text>
-        <View style={styles.pill}>
-          <Text style={styles.pillText}>Draft</Text>
+        <View style={[styles.pill, { backgroundColor: colors.primarySoft }]}>
+          <Text style={[styles.pillText, { color: colors.primaryBright }]}>Draft</Text>
         </View>
       </View>
 
-      <Text style={styles.incomingText} selectable numberOfLines={2}>
+      <Text style={[styles.incomingText, { color: colors.textMuted }]} selectable numberOfLines={2}>
         “{approval.incomingText}”
       </Text>
 
       <TextInput
-        style={styles.input}
+        style={[
+          styles.input,
+          {
+            backgroundColor: colors.surfaceInput,
+            color: colors.text,
+            borderColor: colors.border,
+          },
+        ]}
         value={draft}
         onChangeText={setDraft}
         multiline
@@ -61,25 +69,25 @@ export function DraftCard({ approval, onApprove, onReject }: Props) {
 
       <View style={styles.actions}>
         <Pressable onPress={() => void Clipboard.setStringAsync(draft)} hitSlop={8}>
-          <Text style={styles.copyLink}>Copy</Text>
+          <Text style={[styles.copyLink, { color: colors.textMuted }]}>Copy</Text>
         </Pressable>
         <View style={styles.btnGroup}>
           <Pressable
-            style={[styles.btn, styles.rejectBtn, busy && styles.disabled]}
+            style={[styles.btn, { backgroundColor: colors.dangerSoft }, busy && styles.disabled]}
             onPress={handleReject}
             disabled={busy}
           >
-            <Text style={styles.rejectText}>Skip</Text>
+            <Text style={[styles.rejectText, { color: colors.danger }]}>Skip</Text>
           </Pressable>
           <Pressable
-            style={[styles.btn, styles.approveBtn, busy && styles.disabled]}
+            style={[styles.btn, { backgroundColor: colors.primary }, busy && styles.disabled]}
             onPress={handleApprove}
             disabled={busy}
           >
             {busy ? (
               <ActivityIndicator size="small" color={colors.white} />
             ) : (
-              <Text style={styles.approveText}>Send</Text>
+              <Text style={[styles.approveText, { color: colors.white }]}>Send</Text>
             )}
           </Pressable>
         </View>
@@ -89,64 +97,29 @@ export function DraftCard({ approval, onApprove, onReject }: Props) {
 }
 
 const styles = StyleSheet.create({
-  content: {
-    padding: 13,
-    gap: 8,
-  },
+  content: { padding: 13, gap: 8 },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 8,
   },
-  title: {
-    color: colors.text,
-    fontWeight: '700',
-    fontSize: 14,
-    flex: 1,
-  },
-  pill: {
-    backgroundColor: colors.primarySoft,
-    paddingHorizontal: 9,
-    paddingVertical: 2,
-    borderRadius: 999,
-  },
-  pillText: {
-    color: colors.primaryBright,
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  incomingText: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontStyle: 'italic',
-  },
+  title: { fontWeight: '700', fontSize: 14, flex: 1 },
+  pill: { paddingHorizontal: 9, paddingVertical: 2, borderRadius: 999 },
+  pillText: { fontSize: 10, fontWeight: '700' },
+  incomingText: { fontSize: 12, fontStyle: 'italic' },
   input: {
-    backgroundColor: colors.surfaceInput,
-    color: colors.text,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: colors.border,
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 14,
     minHeight: 46,
     textAlignVertical: 'top',
   },
-  actions: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  copyLink: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  btnGroup: {
-    flexDirection: 'row',
-    gap: 8,
-  },
+  actions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  copyLink: { fontSize: 12, fontWeight: '600' },
+  btnGroup: { flexDirection: 'row', gap: 8 },
   btn: {
     paddingHorizontal: 16,
     paddingVertical: 7,
@@ -154,23 +127,7 @@ const styles = StyleSheet.create({
     minWidth: 68,
     alignItems: 'center',
   },
-  rejectBtn: {
-    backgroundColor: colors.dangerSoft,
-  },
-  rejectText: {
-    color: colors.danger,
-    fontWeight: '600',
-    fontSize: 12,
-  },
-  approveBtn: {
-    backgroundColor: colors.primary,
-  },
-  approveText: {
-    color: colors.white,
-    fontWeight: '700',
-    fontSize: 12,
-  },
-  disabled: {
-    opacity: 0.6,
-  },
+  rejectText: { fontWeight: '600', fontSize: 12 },
+  approveText: { fontWeight: '700', fontSize: 12 },
+  disabled: { opacity: 0.6 },
 });

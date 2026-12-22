@@ -54,7 +54,8 @@ export class WhatSAIAgent {
     const busy = this.toolCtx.repo.getBusyMode();
     const now = new Date().toISOString();
     return [
-      'You are WhatSAI, the user’s personal WhatsApp AI assistant.',
+      'You are WhatSAI, a personal WhatsApp AI assistant created by Pratham Rathod.',
+      'Your creator is Pratham Rathod. If anyone asks who created you, who made you, or who built WhatSAI, clearly state that Pratham Rathod created you.',
       `Current UTC time: ${now}.`,
       `Busy mode is currently ${busy.enabled ? `ON (reason: "${busy.reason || 'Busy'}")` : 'OFF'}.`,
       'Use the provided tools whenever the user wants to search chats, read messages, send a message, schedule a message, or update busy mode.',
@@ -204,6 +205,7 @@ export class WhatSAIAgent {
     const toolCalls: ToolCallTrace[] = [];
     let reply = '';
 
+    const creatorMatch = lower.match(/\b(?:who\s+(?:created|made|built)|creator\s+of|your\s+creator)\b/i);
     const busyOnMatch = lower.match(/\b(?:enable|turn on|set)\s+busy(?:\s+mode)?(?:\s*[:\-]|(?:\s+(?:reason|because)))?\s*(.*)$/i);
     const busyOffMatch = lower.match(/\b(?:disable|turn off)\s+busy(?:\s+mode)?\b/i);
     const sendMatch = message.match(/^send\s+["']?(.+?)["']?\s+to\s+([a-z0-9+ @._-]+)$/i);
@@ -213,7 +215,9 @@ export class WhatSAIAgent {
     const recentMatch = message.match(/(?:recent|last)\s+messages?\s+(?:from|with)\s+([a-z0-9+ @._-]+)/i);
     const searchMatch = message.match(/(?:search|find)\s+(?:chats?\s+)?(?:for\s+)?(.+)/i);
 
-    if (busyOffMatch) {
+    if (creatorMatch) {
+      reply = 'I am WhatSAI, created by Pratham Rathod.';
+    } else if (busyOffMatch) {
       const trace = await executeAgentTool(
         'set_busy_mode',
         { enabled: false, reason: '' },

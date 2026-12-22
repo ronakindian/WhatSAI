@@ -72,6 +72,18 @@ export class WhatSAIRepository {
     private readonly defaults: DefaultSettings,
   ) {
     this.ensureDefaultSettings();
+    this.cleanupNoiseChats();
+  }
+
+  private cleanupNoiseChats(): void {
+    this.db
+      .prepare(
+        `DELETE FROM chats
+         WHERE jid = 'status@broadcast'
+            OR jid LIKE '%@broadcast'
+            OR jid LIKE '%@newsletter'`,
+      )
+      .run();
   }
 
   private nowIso(): string {
@@ -167,6 +179,17 @@ export class WhatSAIRepository {
   listLidChats(): ChatSummary[] {
     const rows = this.db
       .prepare(`SELECT * FROM chats WHERE jid LIKE '%@lid'`)
+      .all() as Row[];
+    return rows.map((r) => this.mapChat(r));
+  }
+
+  listUnnamedGroupChats(): ChatSummary[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM chats
+         WHERE jid LIKE '%@g.us'
+           AND (name = '' OR name = jid OR name LIKE '%@g.us')`,
+      )
       .all() as Row[];
     return rows.map((r) => this.mapChat(r));
   }
@@ -276,10 +299,12 @@ export class WhatSAIRepository {
   searchChats(query = '', limit = 25): ChatSummary[] {
     const trimmed = query.trim();
     const safeLimit = Math.max(1, Math.min(limit, 100));
+    const noiseFilter = `jid != 'status@broadcast' AND jid NOT LIKE '%@broadcast' AND jid NOT LIKE '%@newsletter'`;
     if (!trimmed) {
       const rows = this.db
         .prepare(
           `SELECT * FROM chats
+           WHERE ${noiseFilter}
            ORDER BY COALESCE(last_message_at, updated_at) DESC
            LIMIT ?`,
         )
@@ -291,10 +316,11 @@ export class WhatSAIRepository {
     const rows = this.db
       .prepare(
         `SELECT * FROM chats
-         WHERE LOWER(name) LIKE ?
+         WHERE ${noiseFilter}
+           AND (LOWER(name) LIKE ?
             OR LOWER(COALESCE(phone, '')) LIKE ?
             OR LOWER(jid) LIKE ?
-            OR LOWER(COALESCE(last_message_preview, '')) LIKE ?
+            OR LOWER(COALESCE(last_message_preview, '')) LIKE ?)
          ORDER BY COALESCE(last_message_at, updated_at) DESC
          LIMIT ?`,
       )

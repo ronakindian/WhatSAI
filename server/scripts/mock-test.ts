@@ -512,7 +512,17 @@ async function run(): Promise<void> {
     assert.equal(kept.name, 'Ankit Bhai');
     console.log('PASS 12: @lid chat merge, real phone extraction, and saved name preservation');
 
-    console.log('\nAll 12 WhatSAI mock integration tests PASSED.');
+    // 13. Noise filtering (status@broadcast / @newsletter) + creator core memory
+    server.repo.upsertChat({ jid: 'status@broadcast', name: 'status@broadcast' });
+    server.repo.upsertChat({ jid: '120363185263872091@newsletter', name: '120363185263872091@newsletter' });
+    const filteredChats = server.repo.searchChats('', 100);
+    assert.equal(filteredChats.some((c) => c.jid === 'status@broadcast'), false);
+    assert.equal(filteredChats.some((c) => c.jid.endsWith('@newsletter')), false);
+    const creatorReply = await server.agent.chat('who created you?');
+    assert.match(creatorReply.reply, /Pratham Rathod/);
+    console.log('PASS 13: Noise chats filtered & creator core memory (Pratham Rathod)');
+
+    console.log('\nAll 13 WhatSAI mock integration tests PASSED.');
   } finally {
     if (badSocket) badSocket.close();
     if (socket) socket.close();
