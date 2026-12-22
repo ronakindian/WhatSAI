@@ -9,6 +9,8 @@ import type {
   AssistantChatRequest,
   AssistantChatResponse,
   AssistantHistoryResponse,
+  AssistantVoiceRequest,
+  AssistantVoiceResponse,
   BusyModeSettings,
   BusyModeUpdateResponse,
   ChatMessagesResponse,
@@ -142,6 +144,10 @@ export class WhatSAIApiClient {
 
   sendAssistantMessage(payload: AssistantChatRequest): Promise<AssistantChatResponse> {
     return this.request<AssistantChatResponse>('POST', '/api/assistant/chat', payload, 45_000);
+  }
+
+  sendAssistantVoice(payload: AssistantVoiceRequest): Promise<AssistantVoiceResponse> {
+    return this.request<AssistantVoiceResponse>('POST', '/api/assistant/voice', payload, 60_000);
   }
 
   getAssistantHistory(limit = 50): Promise<AssistantHistoryResponse> {

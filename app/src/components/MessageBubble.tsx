@@ -1,5 +1,7 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { colors } from '../theme/colors';
 import type { AssistantTurn } from '../types/api';
 
@@ -8,11 +10,18 @@ interface Props {
 }
 
 export function MessageBubble({ turn }: Props) {
+  const [copied, setCopied] = useState(false);
   const isUser = turn.role === 'user';
   const time = new Date(turn.createdAt).toLocaleTimeString([], {
     hour: '2-digit',
     minute: '2-digit',
   });
+
+  const handleCopy = async () => {
+    await Clipboard.setStringAsync(turn.content);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
 
   return (
     <View style={[styles.wrapper, isUser ? styles.alignEnd : styles.alignStart]}>
@@ -31,8 +40,22 @@ export function MessageBubble({ turn }: Props) {
             ))}
           </View>
         )}
-        <Text style={styles.body}>{turn.content}</Text>
-        <Text style={styles.time}>{time}</Text>
+        <Text style={styles.body} selectable>
+          {turn.content}
+        </Text>
+        <View style={styles.footer}>
+          <Pressable style={styles.copyBtn} onPress={() => void handleCopy()} hitSlop={8}>
+            <Ionicons
+              name={copied ? 'checkmark' : 'copy-outline'}
+              size={13}
+              color={copied ? colors.primary : colors.textMuted}
+            />
+            <Text style={[styles.copyText, copied && styles.copiedText]}>
+              {copied ? 'Copied' : 'Copy'}
+            </Text>
+          </Pressable>
+          <Text style={styles.time}>{time}</Text>
+        </View>
       </View>
     </View>
   );
@@ -50,7 +73,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   bubble: {
-    maxWidth: '86%',
+    maxWidth: '88%',
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 9,
@@ -95,10 +118,27 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
   },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: 6,
+  },
+  copyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  copyText: {
+    color: colors.textMuted,
+    fontSize: 11,
+  },
+  copiedText: {
+    color: colors.primary,
+  },
   time: {
     color: colors.textMuted,
     fontSize: 10,
-    alignSelf: 'flex-end',
-    marginTop: 4,
   },
 });

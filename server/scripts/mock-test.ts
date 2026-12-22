@@ -5,6 +5,7 @@ import type {
   ApprovalsListResponse,
   ApproveDraftResponse,
   AssistantChatResponse,
+  AssistantVoiceResponse,
   BusyModeUpdateResponse,
   ChatMessagesResponse,
   ChatsListResponse,
@@ -431,7 +432,64 @@ async function run(): Promise<void> {
       (server.agent as unknown as { ai: unknown }).ai = origAi;
     }
 
-    console.log('\nAll 10 WhatSAI mock integration tests PASSED.');
+    // 11. Voice command endpoint: transcribes inline audio via Gemini & executes tool loop
+    let voiceCalls = 0;
+    (server.agent as unknown as { ai: unknown }).ai = {
+      models: {
+        generateContent: async (req: {
+          contents: Array<{ role?: string; parts?: Array<Record<string, unknown>> }> | string;
+        }) => {
+          voiceCalls += 1;
+          if (voiceCalls === 1) {
+            const parts = Array.isArray(req.contents) ? req.contents[0]?.parts ?? [] : [];
+            const audioPart = parts.find((p) => 'inlineData' in p) as
+              | { inlineData: { mimeType: string; data: string } }
+              | undefined;
+            assert.equal(audioPart?.inlineData.mimeType, 'audio/m4a');
+            return { text: 'search Alice' };
+          }
+          if (voiceCalls === 2) {
+            return {
+              functionCalls: [{ id: 'v_call_1', name: 'search_chats', args: { query: 'Alice' } }],
+              candidates: [
+                {
+                  content: {
+                    role: 'model',
+                    parts: [
+                      {
+                        functionCall: { id: 'v_call_1', name: 'search_chats', args: { query: 'Alice' } },
+                        thoughtSignature: 'sig_voice_1',
+                      },
+                    ],
+                  },
+                },
+              ],
+            };
+          }
+          return { functionCalls: [], text: 'Found Alice from your voice command.' };
+        },
+      },
+    };
+    try {
+      const voiceRes = await fetch(`${baseUrl}/api/assistant/voice`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          audioBase64: Buffer.from('fake-m4a-audio-bytes-for-test').toString('base64'),
+          mimeType: 'audio/m4a',
+        }),
+      });
+      assert.equal(voiceRes.status, 200);
+      const voiceData = (await voiceRes.json()) as AssistantVoiceResponse;
+      assert.equal(voiceData.transcript, 'search Alice');
+      assert.equal(voiceData.reply, 'Found Alice from your voice command.');
+      assert.equal(voiceData.toolCalls[0]?.name, 'search_chats');
+      console.log('PASS 11: Voice command endpoint (transcribe + tool call)');
+    } finally {
+      (server.agent as unknown as { ai: unknown }).ai = origAi;
+    }
+
+    console.log('\nAll 11 WhatSAI mock integration tests PASSED.');
   } finally {
     if (badSocket) badSocket.close();
     if (socket) socket.close();

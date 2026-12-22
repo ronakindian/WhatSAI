@@ -46,6 +46,7 @@ export async function createWhatSAIServer(
 
   const app = express();
   app.use(cors({ origin: config.corsOrigins }));
+  app.use('/api/assistant/voice', express.json({ limit: '12mb' }));
   app.use(express.json({ limit: '1mb' }));
 
   const httpServer = http.createServer(app);

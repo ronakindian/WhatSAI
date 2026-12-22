@@ -13,6 +13,7 @@ import {
   type ServerConfig,
 } from './src/config/storage';
 import { AssistantScreen } from './src/screens/AssistantScreen';
+import { ChatsScreen } from './src/screens/ChatsScreen';
 import { LinkDeviceScreen } from './src/screens/LinkDeviceScreen';
 import { ScheduledScreen } from './src/screens/ScheduledScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
@@ -28,6 +29,7 @@ import type {
   BusyModeSettings,
   GuardrailSettings,
   HealthResponse,
+  MessageRecord,
   PairingStatus,
   PendingApproval,
   RateLimitStatus,
@@ -38,6 +40,7 @@ import type {
 
 type RootTabParamList = {
   Assistant: undefined;
+  Chats: undefined;
   Scheduled: undefined;
   Safety: undefined;
   Link: undefined;
@@ -110,6 +113,7 @@ export default function App() {
   const [guardrails, setGuardrails] = useState<GuardrailSettings>(INITIAL_GUARDRAILS);
   const [safetyRules, setSafetyRules] = useState<SafetyRule[]>([]);
   const [rateLimit, setRateLimit] = useState<RateLimitStatus>(INITIAL_RATE);
+  const [lastIncomingMessage, setLastIncomingMessage] = useState<MessageRecord | null>(null);
 
   const refreshApprovals = useCallback(async () => {
     try {
@@ -205,8 +209,8 @@ export default function App() {
       onQr: ({ qr, updatedAt }) => {
         setPairingStatus((prev) => ({ ...prev, qr, qrUpdatedAt: updatedAt }));
       },
-      onMessage: () => {
-        // Message indexed on server; assistant queries pull latest context on demand
+      onMessage: (message) => {
+        setLastIncomingMessage(message);
       },
       onApprovalCreated: (approval) => {
         setApprovals((prev) => [approval, ...prev.filter((a) => a.id !== approval.id)]);
@@ -267,11 +271,13 @@ export default function App() {
               const name =
                 route.name === 'Assistant'
                   ? 'chatbubbles-outline'
-                  : route.name === 'Scheduled'
-                    ? 'time-outline'
-                    : route.name === 'Safety'
-                      ? 'shield-checkmark-outline'
-                      : 'qr-code-outline';
+                  : route.name === 'Chats'
+                    ? 'chatbox-ellipses-outline'
+                    : route.name === 'Scheduled'
+                      ? 'time-outline'
+                      : route.name === 'Safety'
+                        ? 'shield-checkmark-outline'
+                        : 'qr-code-outline';
               return <Ionicons name={name} size={size} color={color} />;
             },
           })}
@@ -294,6 +300,10 @@ export default function App() {
                 onRefreshAll={refreshAll}
               />
             )}
+          </Tab.Screen>
+
+          <Tab.Screen name="Chats">
+            {() => <ChatsScreen lastIncomingMessage={lastIncomingMessage} />}
           </Tab.Screen>
 
           <Tab.Screen

@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
 import { StatusBadge } from '../components/StatusBadge';
@@ -160,7 +161,7 @@ export function LinkDeviceScreen({
             <Text style={styles.connectedTitle}>
               {pairingStatus.displayName || 'WhatsApp Linked'}
             </Text>
-            <Text style={styles.hint}>
+            <Text style={styles.hint} selectable>
               {pairingStatus.phone ? `+${pairingStatus.phone}` : pairingStatus.jid || 'Active session'}
             </Text>
             {pairingStatus.mockMode ? (
@@ -227,27 +228,43 @@ export function LinkDeviceScreen({
         </View>
 
         <Text style={styles.fieldLabel}>Server URL</Text>
-        <TextInput
-          style={styles.input}
-          value={urlInput}
-          onChangeText={setUrlInput}
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder="http://192.168.1.50:3001"
-          placeholderTextColor={colors.textDim}
-        />
+        <View style={styles.inputWithBtn}>
+          <TextInput
+            style={[styles.input, styles.flexInput]}
+            value={urlInput}
+            onChangeText={setUrlInput}
+            autoCapitalize="none"
+            autoCorrect={false}
+            placeholder="https://your-app.up.railway.app"
+            placeholderTextColor={colors.textDim}
+          />
+          <Pressable
+            style={styles.pasteBtn}
+            onPress={() => void Clipboard.getStringAsync().then((t) => t && setUrlInput(t.trim()))}
+          >
+            <Ionicons name="clipboard-outline" size={18} color={colors.primary} />
+          </Pressable>
+        </View>
 
         <Text style={styles.fieldLabel}>API Auth Token</Text>
-        <TextInput
-          style={styles.input}
-          value={tokenInput}
-          onChangeText={setTokenInput}
-          autoCapitalize="none"
-          autoCorrect={false}
-          secureTextEntry
-          placeholder="Matches API_AUTH_TOKEN in server/.env"
-          placeholderTextColor={colors.textDim}
-        />
+        <View style={styles.inputWithBtn}>
+          <TextInput
+            style={[styles.input, styles.flexInput]}
+            value={tokenInput}
+            onChangeText={setTokenInput}
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry
+            placeholder="Matches API_AUTH_TOKEN on server"
+            placeholderTextColor={colors.textDim}
+          />
+          <Pressable
+            style={styles.pasteBtn}
+            onPress={() => void Clipboard.getStringAsync().then((t) => t && setTokenInput(t.trim()))}
+          >
+            <Ionicons name="clipboard-outline" size={18} color={colors.primary} />
+          </Pressable>
+        </View>
 
         <Pressable style={styles.primaryBtn} onPress={() => void handleSaveConfig()} disabled={saving}>
           <Text style={styles.primaryBtnText}>{saving ? 'Connecting…' : 'Save & Connect'}</Text>
@@ -333,6 +350,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 9,
     fontSize: 14,
+  },
+  inputWithBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  flexInput: {
+    flex: 1,
+  },
+  pasteBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   primaryBtn: {
     backgroundColor: colors.primary,

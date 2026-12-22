@@ -19,6 +19,37 @@ export class WhatSAIAgent {
     return this.ai !== null;
   }
 
+  /**
+   * Transcribes a recorded voice command (m4a/mp4/ogg/wav/webm) via Gemini multimodal audio input.
+   */
+  async transcribeAudio(audioBase64: string, mimeType: string): Promise<string> {
+    if (!this.ai) {
+      throw new Error('GEMINI_NOT_CONFIGURED');
+    }
+
+    const response = await this.ai.models.generateContent({
+      model: this.model,
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text: 'Transcribe this voice command accurately (supports English, Hindi, Hinglish, and mixed speech). Output ONLY the spoken command text with no quotes or extra commentary. If silent or unintelligible, return an empty string.',
+            },
+            {
+              inlineData: {
+                mimeType,
+                data: audioBase64,
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    return (response.text ?? '').trim();
+  }
+
   private systemInstruction(): string {
     const busy = this.toolCtx.repo.getBusyMode();
     const now = new Date().toISOString();

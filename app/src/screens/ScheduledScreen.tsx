@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { apiClient } from '../services/api';
 import { colors } from '../theme/colors';
 import type { ScheduledMessage, ScheduledStatus } from '../types/api';
@@ -151,21 +152,35 @@ export function ScheduledScreen({ jobs, onRefresh }: Props) {
                 {item.status.toUpperCase()}
               </Text>
             </View>
-            <Text style={styles.body}>{item.body}</Text>
-            <Text style={styles.meta}>
+            <Text style={styles.body} selectable>
+              {item.body}
+            </Text>
+            <Text style={styles.meta} selectable>
               Scheduled: {new Date(item.scheduledFor).toLocaleString()}
             </Text>
-            {item.error ? <Text style={styles.error}>Error: {item.error}</Text> : null}
-            {item.status === 'pending' && (
-              <View style={styles.cardActions}>
-                <Pressable style={styles.editBtn} onPress={() => openEdit(item)}>
-                  <Text style={styles.editText}>Edit</Text>
-                </Pressable>
-                <Pressable style={styles.cancelBtn} onPress={() => handleCancel(item)}>
-                  <Text style={styles.cancelText}>Cancel</Text>
-                </Pressable>
-              </View>
-            )}
+            {item.error ? (
+              <Text style={styles.error} selectable>
+                Error: {item.error}
+              </Text>
+            ) : null}
+            <View style={styles.cardActions}>
+              <Pressable
+                style={styles.copyBtn}
+                onPress={() => void Clipboard.setStringAsync(item.body)}
+              >
+                <Text style={styles.copyText}>Copy</Text>
+              </Pressable>
+              {item.status === 'pending' && (
+                <>
+                  <Pressable style={styles.editBtn} onPress={() => openEdit(item)}>
+                    <Text style={styles.editText}>Edit</Text>
+                  </Pressable>
+                  <Pressable style={styles.cancelBtn} onPress={() => handleCancel(item)}>
+                    <Text style={styles.cancelText}>Cancel</Text>
+                  </Pressable>
+                </>
+              )}
+            </View>
           </View>
         )}
         ListEmptyComponent={
@@ -279,6 +294,13 @@ const styles = StyleSheet.create({
   meta: { color: colors.textMuted, fontSize: 12 },
   error: { color: colors.danger, fontSize: 12 },
   cardActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 4 },
+  copyBtn: {
+    backgroundColor: colors.surfaceInput,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  copyText: { color: colors.textMuted, fontWeight: '600', fontSize: 13 },
   editBtn: {
     backgroundColor: colors.primarySoft,
     paddingHorizontal: 14,

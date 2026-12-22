@@ -191,6 +191,11 @@ export interface AssistantChatRequest {
   message: string;
 }
 
+export interface AssistantVoiceRequest {
+  audioBase64: string;
+  mimeType: string;
+}
+
 export interface CreateScheduledRequest {
   contact: string;
   text: string;
@@ -238,6 +243,10 @@ export interface AssistantChatResponse {
   reply: string;
   toolCalls: ToolCallTrace[];
   turnId: string;
+}
+
+export interface AssistantVoiceResponse extends AssistantChatResponse {
+  transcript: string;
 }
 
 export interface AssistantHistoryResponse {

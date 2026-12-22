@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { colors } from '../theme/colors';
 import type { PendingApproval } from '../types/api';
 
@@ -43,9 +44,19 @@ export function DraftCard({ approval, onApprove, onReject }: Props) {
       </View>
 
       <Text style={styles.incomingLabel}>Incoming:</Text>
-      <Text style={styles.incomingText}>&ldquo;{approval.incomingText}&rdquo;</Text>
+      <Text style={styles.incomingText} selectable>
+        &ldquo;{approval.incomingText}&rdquo;
+      </Text>
 
-      <Text style={styles.incomingLabel}>Your Reply (editable):</Text>
+      <View style={styles.replyLabelRow}>
+        <Text style={styles.incomingLabel}>Your Reply (editable):</Text>
+        <Pressable
+          onPress={() => void Clipboard.setStringAsync(draft)}
+          hitSlop={8}
+        >
+          <Text style={styles.copyLink}>Copy</Text>
+        </Pressable>
+      </View>
       <TextInput
         style={styles.input}
         value={draft}
@@ -114,6 +125,16 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: 11,
     marginTop: 2,
+  },
+  replyLabelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  copyLink: {
+    color: colors.primary,
+    fontSize: 11,
+    fontWeight: '600',
   },
   incomingText: {
     color: colors.text,

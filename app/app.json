@@ -17,7 +17,12 @@
       "adaptiveIcon": {
         "backgroundColor": "#0B141A"
       },
-      "permissions": ["CAMERA", "POST_NOTIFICATIONS"]
+      "permissions": [
+        "CAMERA",
+        "POST_NOTIFICATIONS",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "plugins": [
       [
@@ -31,7 +36,18 @@
         {
           "cameraPermission": "Allow WhatSAI to scan your server pairing QR code."
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow WhatSAI to record voice commands for the AI assistant."
+        }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "5b9761b9-0ed6-4f6f-86fc-cd4942e2c908"
+      }
+    }
   }
 }
